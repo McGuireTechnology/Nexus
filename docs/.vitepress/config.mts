@@ -7,7 +7,8 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'Projects', link: '/projects/backend' },
-      { text: 'Changelog', link: '/changelog/' }
+      { text: 'Changelog', link: '/changelog/' },
+      { text: 'Sign in', link: 'http://app.localhost/signin' }
     ],
     sidebar: [
       {
@@ -27,6 +28,7 @@ export default defineConfig({
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.6.2', link: '/changelog/26.6.2' },
           { text: '26.6.1', link: '/changelog/26.6.1' },
           { text: '26.6.0', link: '/changelog/26.6.0' }
         ]

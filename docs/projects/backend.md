@@ -28,3 +28,33 @@ The container receives `DATABASE_URL` from Compose and waits for PostgreSQL to b
 ```txt
 postgresql://assets:assets_dev_password@postgres:5432/assets
 ```
+
+## Database Migrations
+
+The backend uses Alembic for database migrations. The backend Docker container runs migrations automatically before starting the API:
+
+```sh
+alembic upgrade head
+```
+
+For local development, set `DATABASE_URL` and run the same command before starting the backend.
+
+You can also run migrations through npm:
+
+```sh
+npm run backend:migrate
+```
+
+## Authentication
+
+The backend uses OAuth2 password bearer tokens. Users can sign in with either their username or email address plus a password. User IDs and token IDs are ULIDs, and passwords are hashed with Argon2id before they are stored.
+
+Default API routes:
+
+- `POST /auth/signup` creates a user and returns a bearer token.
+- `POST /auth/token` signs in with OAuth2 form fields `username` and `password`.
+- `POST /auth/signout` revokes the current bearer token.
+- `GET /auth/me` returns the authenticated user.
+- `GET /users` returns user objects for authenticated requests.
+
+The initial Alembic migration creates the `users` and `revoked_tokens` tables. Primary keys and token IDs use ULIDs.

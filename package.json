@@ -8,6 +8,7 @@
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
     "backend:dev": "uvicorn backend.app.main:app --reload",
+    "backend:migrate": "alembic upgrade head",
     "frontend:dev": "npm run dev -w frontend",
     "frontend:build": "npm run build -w frontend",
     "frontend:preview": "npm run preview -w frontend"

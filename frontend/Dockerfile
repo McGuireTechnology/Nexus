@@ -1,6 +1,10 @@
 FROM node:22-alpine AS build
 
 WORKDIR /app
+ARG VITE_API_BASE_URL=http://api.localhost
+ARG VITE_DOCS_URL=http://docs.localhost
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV VITE_DOCS_URL=${VITE_DOCS_URL}
 
 COPY package.json package-lock.json ./
 COPY frontend/package.json ./frontend/package.json

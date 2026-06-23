@@ -1,3 +1,7 @@
+alembic
 fastapi
+PyJWT
 psycopg[binary]
+pwdlib[argon2]
+python-multipart
 uvicorn[standard]
