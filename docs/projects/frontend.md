@@ -36,4 +36,8 @@ The docs top navigation links to `http://app.localhost/signin`. Successful sign 
 
 The frontend includes sign up and sign in flows at `/signin`, a signed-in dashboard at `/dashboard`, and authenticated user listing flows at `/users`. The app stores the bearer token in browser local storage and sends it to the API when loading `/users`.
 
+## Asset Management
+
+The frontend includes authenticated asset listing and creation flows at `/assets`. Assets start with `id`, `name`, and `serial_number`.
+
 Set `VITE_API_BASE_URL` for non-default API hosts. If it is not set, the app uses `http://api.localhost`.

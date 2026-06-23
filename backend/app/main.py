@@ -2,6 +2,7 @@ import os
 import re
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Annotated
 
 import jwt
@@ -16,7 +17,18 @@ from pwdlib.hashers.argon2 import Argon2Hasher
 
 from backend.app.ids import generate_ulid
 
+
+def read_app_version() -> str:
+    version_path = Path(__file__).resolve().parents[2] / "VERSIONS"
+
+    if version_path.exists():
+        return version_path.read_text(encoding="utf-8").strip()
+
+    return os.getenv("APP_VERSION", "0.0.0")
+
+
 DATABASE_URL = os.getenv("DATABASE_URL")
+APP_VERSION = read_app_version()
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
@@ -24,7 +36,11 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
 password_hash = PasswordHash((Argon2Hasher(),))
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
-app = FastAPI()
+app = FastAPI(
+    title="Assets API",
+    version=APP_VERSION,
+    description="Backend API for Assets by McGuire Technology.",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -51,6 +67,18 @@ class UserPublic(BaseModel):
     created_at: datetime
 
 
+class AssetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    serial_number: str = Field(min_length=1, max_length=120)
+
+
+class AssetPublic(BaseModel):
+    id: str
+    name: str
+    serial_number: str
+    created_at: datetime
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -64,6 +92,7 @@ class SignOutResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     database: str
+    version: str
 
 
 def require_database_url() -> str:
@@ -99,6 +128,15 @@ def user_from_row(row: dict) -> UserPublic:
         id=str(row["id"]),
         username=row["username"],
         email=row["email"],
+        created_at=row["created_at"],
+    )
+
+
+def asset_from_row(row: dict) -> AssetPublic:
+    return AssetPublic(
+        id=str(row["id"]),
+        name=row["name"],
+        serial_number=row["serial_number"],
         created_at=row["created_at"],
     )
 
@@ -205,20 +243,20 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> UserPubli
 
 @app.get("/")
 def read_root():
-    return {"message": "Hello from FastAPI"}
+    return {"message": "Hello from Assets API", "version": APP_VERSION}
 
 
 @app.get("/health", response_model=HealthResponse)
 def health_check():
     if not DATABASE_URL:
-        return {"status": "ok", "database": "not configured"}
+        return {"status": "ok", "database": "not configured", "version": APP_VERSION}
 
     with psycopg.connect(DATABASE_URL, connect_timeout=3) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
 
-    return {"status": "ok", "database": "ok"}
+    return {"status": "ok", "database": "ok", "version": APP_VERSION}
 
 
 @app.post("/auth/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -305,3 +343,46 @@ def list_users(current_user: Annotated[UserPublic, Depends(get_current_user)]):
                 """
             )
             return [user_from_row(row) for row in cursor.fetchall()]
+
+
+@app.get("/assets", response_model=list[AssetPublic])
+def list_assets(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, name, serial_number, created_at
+                FROM assets
+                ORDER BY created_at DESC
+                """
+            )
+            return [asset_from_row(row) for row in cursor.fetchall()]
+
+
+@app.post("/assets", response_model=AssetPublic, status_code=status.HTTP_201_CREATED)
+def create_asset(
+    asset: AssetCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO assets (id, name, serial_number)
+                    VALUES (%s, %s, %s)
+                    RETURNING id, name, serial_number, created_at
+                    """,
+                    (generate_ulid(), asset.name.strip(), asset.serial_number.strip()),
+                )
+            except psycopg.errors.UniqueViolation as exc:
+                connection.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An asset with that serial number already exists.",
+                ) from exc
+
+            created_asset = asset_from_row(cursor.fetchone())
+        connection.commit()
+
+    return created_asset

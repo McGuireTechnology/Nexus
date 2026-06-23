@@ -1,14 +1,37 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { BookOpen, Boxes, LayoutDashboard, LogOut, Users } from '@lucide/vue'
+import AuthPanel from '@/components/AuthPanel.vue'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://api.localhost'
 const DOCS_URL = import.meta.env.VITE_DOCS_URL || 'http://127.0.0.1:5173/'
+const APP_VERSION = __APP_VERSION__
 const storedToken = localStorage.getItem('assets_token')
 
 const authMode = ref('signin')
 const token = ref(storedToken || '')
 const currentUser = ref(null)
 const users = ref([])
+const assets = ref([])
 const message = ref('')
 const isLoading = ref(false)
 const currentPath = ref(window.location.pathname)
@@ -25,10 +48,16 @@ const signUpForm = reactive({
   password: '',
 })
 
+const assetForm = reactive({
+  name: '',
+  serialNumber: '',
+})
+
 const isAuthenticated = computed(() => Boolean(token.value && currentUser.value))
 const isSignInPage = computed(() => currentPath.value === '/signin')
 const isDashboard = computed(() => currentPath.value === '/dashboard')
 const isUsersPage = computed(() => currentPath.value === '/users')
+const isAssetsPage = computed(() => currentPath.value === '/assets')
 
 function replacePath(path) {
   window.history.replaceState({}, '', path)
@@ -46,6 +75,10 @@ function syncPath() {
 
 function redirectToDocs() {
   window.location.replace(DOCS_URL)
+}
+
+function openDocs() {
+  window.location.href = DOCS_URL
 }
 
 function redirectFromRoot() {
@@ -103,7 +136,7 @@ function storeSession(data) {
 
 async function loadCurrentUser() {
   if (!token.value) {
-    if (isDashboard.value || isUsersPage.value) {
+    if (isDashboard.value || isUsersPage.value || isAssetsPage.value) {
       replacePath('/signin')
     }
 
@@ -116,6 +149,7 @@ async function loadCurrentUser() {
       headers: authHeaders(),
     })
     await loadUsers()
+    await loadAssets()
 
     if (isSignInPage.value) {
       replacePath('/dashboard')
@@ -126,7 +160,7 @@ async function loadCurrentUser() {
     currentUser.value = null
     setMessage(error.message)
 
-    if (isDashboard.value || isUsersPage.value) {
+    if (isDashboard.value || isUsersPage.value || isAssetsPage.value) {
       replacePath('/signin')
     }
   } finally {
@@ -138,6 +172,14 @@ async function loadUsers() {
   if (!token.value) return
 
   users.value = await request('/users', {
+    headers: authHeaders(),
+  })
+}
+
+async function loadAssets() {
+  if (!token.value) return
+
+  assets.value = await request('/assets', {
     headers: authHeaders(),
   })
 }
@@ -162,6 +204,7 @@ async function signIn() {
     storeSession(data)
     signInForm.password = ''
     await loadUsers()
+    await loadAssets()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -185,6 +228,7 @@ async function signUp() {
     storeSession(data)
     signUpForm.password = ''
     await loadUsers()
+    await loadAssets()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -208,8 +252,36 @@ async function signOut() {
     token.value = ''
     currentUser.value = null
     users.value = []
+    assets.value = []
     isLoading.value = false
     redirectToDocs()
+  }
+}
+
+async function createAsset() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/assets', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: assetForm.name,
+        serial_number: assetForm.serialNumber,
+      }),
+    })
+
+    assetForm.name = ''
+    assetForm.serialNumber = ''
+    await loadAssets()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
   }
 }
 
@@ -232,7 +304,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="app-shell">
+  <main class="app-shell" :class="{ 'app-shell--framed': isAuthenticated && !isSignInPage }">
     <section v-if="isSignInPage" class="workspace">
       <header class="topbar">
         <div>
@@ -242,324 +314,273 @@ onUnmounted(() => {
       </header>
 
       <section class="auth-layout" aria-label="Authentication">
-        <div class="auth-panel">
-          <div class="tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              :class="{ active: authMode === 'signin' }"
-              type="button"
-              role="tab"
-              @click="authMode = 'signin'"
-            >
-              Sign in
-            </button>
-            <button
-              :class="{ active: authMode === 'signup' }"
-              type="button"
-              role="tab"
-              @click="authMode = 'signup'"
-            >
-              Sign up
-            </button>
-          </div>
-
-          <form v-if="authMode === 'signin'" class="form-stack" @submit.prevent="signIn">
-            <label>
-              Username or email
-              <input v-model="signInForm.identifier" autocomplete="username" required />
-            </label>
-
-            <label>
-              Password
-              <input
-                v-model="signInForm.password"
-                autocomplete="current-password"
-                minlength="8"
-                required
-                type="password"
-              />
-            </label>
-
-            <button class="primary-button" :disabled="isLoading" type="submit">
-              Sign in
-            </button>
-          </form>
-
-          <form v-else class="form-stack" @submit.prevent="signUp">
-            <label>
-              Username
-              <input v-model="signUpForm.username" autocomplete="username" minlength="3" required />
-            </label>
-
-            <label>
-              Email
-              <input v-model="signUpForm.email" autocomplete="email" required type="email" />
-            </label>
-
-            <label>
-              Password
-              <input
-                v-model="signUpForm.password"
-                autocomplete="new-password"
-                minlength="8"
-                required
-                type="password"
-              />
-            </label>
-
-            <button class="primary-button" :disabled="isLoading" type="submit">
-              Create account
-            </button>
-          </form>
-        </div>
+        <AuthPanel
+          v-model:auth-mode="authMode"
+          :is-loading="isLoading"
+          :sign-in-form="signInForm"
+          :sign-up-form="signUpForm"
+          @sign-in="signIn"
+          @sign-up="signUp"
+        />
+        <p class="app-version app-version--auth">{{ APP_VERSION }}</p>
       </section>
 
-      <p v-if="message" class="status-message" role="status">{{ message }}</p>
+      <Card v-if="message" class="status-message" role="status">
+        <CardContent>{{ message }}</CardContent>
+      </Card>
     </section>
 
-    <section v-else-if="isDashboard" class="workspace">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">Assets</p>
-          <h1>Dashboard</h1>
-        </div>
-
-        <button v-if="isAuthenticated" class="secondary-button" type="button" @click="signOut">
-          Sign out
-        </button>
-      </header>
-
-      <section v-if="!isAuthenticated" class="auth-layout" aria-label="Authentication">
-        <div class="auth-panel">
-          <div class="tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              :class="{ active: authMode === 'signin' }"
-              type="button"
-              role="tab"
-              @click="authMode = 'signin'"
-            >
-              Sign in
-            </button>
-            <button
-              :class="{ active: authMode === 'signup' }"
-              type="button"
-              role="tab"
-              @click="authMode = 'signup'"
-            >
-              Sign up
-            </button>
-          </div>
-
-          <form v-if="authMode === 'signin'" class="form-stack" @submit.prevent="signIn">
-            <label>
-              Username or email
-              <input v-model="signInForm.identifier" autocomplete="username" required />
-            </label>
-
-            <label>
-              Password
-              <input
-                v-model="signInForm.password"
-                autocomplete="current-password"
-                minlength="8"
-                required
-                type="password"
-              />
-            </label>
-
-            <button class="primary-button" :disabled="isLoading" type="submit">
-              Sign in
-            </button>
-          </form>
-
-          <form v-else class="form-stack" @submit.prevent="signUp">
-            <label>
-              Username
-              <input v-model="signUpForm.username" autocomplete="username" minlength="3" required />
-            </label>
-
-            <label>
-              Email
-              <input v-model="signUpForm.email" autocomplete="email" required type="email" />
-            </label>
-
-            <label>
-              Password
-              <input
-                v-model="signUpForm.password"
-                autocomplete="new-password"
-                minlength="8"
-                required
-                type="password"
-              />
-            </label>
-
-            <button class="primary-button" :disabled="isLoading" type="submit">
-              Create account
-            </button>
-          </form>
-        </div>
-      </section>
-
-      <section v-else class="dashboard-view" aria-label="Dashboard">
-        <div class="current-user">
+    <section v-else-if="isDashboard || isAssetsPage || isUsersPage" class="app-frame">
+      <aside v-if="isAuthenticated" class="left-menu" aria-label="Primary navigation">
+        <div class="menu-brand">
+          <span class="menu-logo">A</span>
           <div>
-            <p class="eyebrow">Signed in</p>
-            <h2>{{ currentUser.username }}</h2>
-            <p>{{ currentUser.email }}</p>
+            <strong>Assets</strong>
+            <span>by McGuire Technology</span>
           </div>
+        </div>
 
-          <button class="secondary-button" type="button" @click="pushPath('/users')">
-            Manage users
+        <nav class="menu-nav">
+          <button
+            class="menu-item"
+            :class="{ active: isDashboard }"
+            type="button"
+            @click="pushPath('/dashboard')"
+          >
+            <LayoutDashboard class="menu-icon" />
+            <span>Dashboard</span>
           </button>
-        </div>
-
-        <div class="dashboard-grid">
-          <article class="dashboard-panel">
-            <p class="eyebrow">Users</p>
-            <h2>{{ users.length }}</h2>
-            <p>Registered accounts available from the user management page.</p>
-          </article>
-
-          <article class="dashboard-panel">
-            <p class="eyebrow">API</p>
-            <h2>Connected</h2>
-            <p>Authentication and user records are served by the backend API.</p>
-          </article>
-
-          <article class="dashboard-panel">
-            <p class="eyebrow">Docs</p>
-            <h2>Ready</h2>
-            <p>Project documentation is available from the docs route.</p>
-          </article>
-        </div>
-      </section>
-
-      <p v-if="message" class="status-message" role="status">{{ message }}</p>
-    </section>
-
-    <section v-else-if="isUsersPage" class="workspace">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">Assets</p>
-          <h1>User Management</h1>
-        </div>
-
-        <div class="topbar-actions">
-          <button class="secondary-button" type="button" @click="pushPath('/dashboard')">
-            Dashboard
+          <button
+            class="menu-item"
+            :class="{ active: isAssetsPage }"
+            type="button"
+            @click="pushPath('/assets')"
+          >
+            <Boxes class="menu-icon" />
+            <span>Assets</span>
           </button>
-          <button v-if="isAuthenticated" class="secondary-button" type="button" @click="signOut">
-            Sign out
+          <button
+            class="menu-item"
+            :class="{ active: isUsersPage }"
+            type="button"
+            @click="pushPath('/users')"
+          >
+            <Users class="menu-icon" />
+            <span>Users</span>
           </button>
-        </div>
-      </header>
+          <button class="menu-item" type="button" @click="openDocs">
+            <BookOpen class="menu-icon" />
+            <span>Docs</span>
+          </button>
+        </nav>
 
-      <section v-if="!isAuthenticated" class="auth-layout" aria-label="Authentication">
-        <div class="auth-panel">
-          <div class="tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              :class="{ active: authMode === 'signin' }"
-              type="button"
-              role="tab"
-              @click="authMode = 'signin'"
-            >
-              Sign in
-            </button>
-            <button
-              :class="{ active: authMode === 'signup' }"
-              type="button"
-              role="tab"
-              @click="authMode = 'signup'"
-            >
-              Sign up
-            </button>
+        <div class="menu-footer">
+          <div v-if="currentUser" class="menu-user">
+            <strong>{{ currentUser.username }}</strong>
+            <span>{{ currentUser.email }}</span>
           </div>
-
-          <form v-if="authMode === 'signin'" class="form-stack" @submit.prevent="signIn">
-            <label>
-              Username or email
-              <input v-model="signInForm.identifier" autocomplete="username" required />
-            </label>
-
-            <label>
-              Password
-              <input
-                v-model="signInForm.password"
-                autocomplete="current-password"
-                minlength="8"
-                required
-                type="password"
-              />
-            </label>
-
-            <button class="primary-button" :disabled="isLoading" type="submit">
-              Sign in
-            </button>
-          </form>
-
-          <form v-else class="form-stack" @submit.prevent="signUp">
-            <label>
-              Username
-              <input v-model="signUpForm.username" autocomplete="username" minlength="3" required />
-            </label>
-
-            <label>
-              Email
-              <input v-model="signUpForm.email" autocomplete="email" required type="email" />
-            </label>
-
-            <label>
-              Password
-              <input
-                v-model="signUpForm.password"
-                autocomplete="new-password"
-                minlength="8"
-                required
-                type="password"
-              />
-            </label>
-
-            <button class="primary-button" :disabled="isLoading" type="submit">
-              Create account
-            </button>
-          </form>
-        </div>
-      </section>
-
-      <section v-else class="users-view" aria-label="Users">
-        <div class="current-user">
-          <div>
-            <p class="eyebrow">Signed in</p>
-            <h2>{{ currentUser.username }}</h2>
-            <p>{{ currentUser.email }}</p>
-          </div>
-
-          <button class="secondary-button" :disabled="isLoading" type="button" @click="loadUsers">
-            Refresh users
+          <button class="menu-item menu-item--danger" type="button" @click="signOut">
+            <LogOut class="menu-icon" />
+            <span>Sign out</span>
           </button>
+          <span class="app-version">{{ APP_VERSION }}</span>
         </div>
+      </aside>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Username</th>
-                <th>Email</th>
-                <th>Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="user in users" :key="user.id">
-                <td>{{ user.username }}</td>
-                <td>{{ user.email }}</td>
-                <td>{{ formatDate(user.created_at) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <section class="app-content">
+        <section v-if="!isAuthenticated" class="auth-layout" aria-label="Authentication">
+          <AuthPanel
+            v-model:auth-mode="authMode"
+            :is-loading="isLoading"
+            :sign-in-form="signInForm"
+            :sign-up-form="signUpForm"
+            @sign-in="signIn"
+            @sign-up="signUp"
+          />
+        </section>
+
+        <template v-else>
+          <section v-if="isDashboard" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Assets</p>
+                <h1>Dashboard</h1>
+              </div>
+            </header>
+
+            <section class="dashboard-view" aria-label="Dashboard">
+              <Card>
+                <CardHeader>
+                  <p class="eyebrow">Signed in</p>
+                  <CardTitle>{{ currentUser.username }}</CardTitle>
+                  <CardDescription>{{ currentUser.email }}</CardDescription>
+                </CardHeader>
+                <CardFooter class="gap-2">
+                  <Button variant="outline" @click="pushPath('/users')">Manage users</Button>
+                  <Button variant="outline" @click="pushPath('/assets')">Manage assets</Button>
+                </CardFooter>
+              </Card>
+
+              <div class="dashboard-grid">
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Assets</p>
+                    <CardTitle>{{ assets.length }}</CardTitle>
+                    <CardDescription>Tracked assets with names and serial numbers.</CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Users</p>
+                    <CardTitle>{{ users.length }}</CardTitle>
+                    <CardDescription>
+                      Registered accounts available from the user management page.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">API</p>
+                    <CardTitle>Connected</CardTitle>
+                    <CardDescription>
+                      Authentication and records are served by the backend API.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Docs</p>
+                    <CardTitle>Ready</CardTitle>
+                    <CardDescription>Project documentation is available from the docs route.</CardDescription>
+                  </CardHeader>
+                </Card>
+              </div>
+            </section>
+          </section>
+
+          <section v-else-if="isAssetsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Assets</p>
+                <h1>Asset Management</h1>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="Assets">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Add asset</CardTitle>
+                  <CardDescription>Create a basic asset record with a name and serial number.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form" @submit.prevent="createAsset">
+                    <Label>
+                      Name
+                      <Input v-model="assetForm.name" autocomplete="off" maxlength="120" required />
+                    </Label>
+
+                    <Label>
+                      Serial number
+                      <Input
+                        v-model="assetForm.serialNumber"
+                        autocomplete="off"
+                        maxlength="120"
+                        required
+                      />
+                    </Label>
+
+                    <Button :disabled="isLoading" type="submit">Add asset</Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Assets</CardTitle>
+                  <CardDescription>{{ assets.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Serial number</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="asset in assets" :key="asset.id">
+                        <TableCell>{{ asset.name }}</TableCell>
+                        <TableCell>{{ asset.serial_number }}</TableCell>
+                        <TableCell>{{ formatDate(asset.created_at) }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="assets.length === 0">
+                        <TableCell colspan="3">No assets yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isUsersPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Assets</p>
+                <h1>User Management</h1>
+              </div>
+            </header>
+
+            <section class="users-view" aria-label="Users">
+              <Card>
+                <CardHeader>
+                  <p class="eyebrow">Signed in</p>
+                  <CardTitle>{{ currentUser.username }}</CardTitle>
+                  <CardDescription>{{ currentUser.email }}</CardDescription>
+                </CardHeader>
+                <CardFooter>
+                  <Button :disabled="isLoading" variant="outline" @click="loadUsers">
+                    Refresh users
+                  </Button>
+                </CardFooter>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Users</CardTitle>
+                  <CardDescription>{{ users.length }} registered accounts</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Username</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="user in users" :key="user.id">
+                        <TableCell>{{ user.username }}</TableCell>
+                        <TableCell>{{ user.email }}</TableCell>
+                        <TableCell>{{ formatDate(user.created_at) }}</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+        </template>
+
+        <Card v-if="message" class="status-message" role="status">
+          <CardContent>{{ message }}</CardContent>
+        </Card>
       </section>
-
-      <p v-if="message" class="status-message" role="status">{{ message }}</p>
     </section>
 
     <section v-else-if="hasCheckedSession" class="workspace not-found">

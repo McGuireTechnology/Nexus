@@ -1,13 +1,26 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const versionPath = path.resolve(__dirname, '../../VERSIONS')
+const appVersion = fs.existsSync(versionPath)
+  ? fs.readFileSync(versionPath, 'utf8').trim()
+  : process.env.APP_VERSION || '0.0.0'
 
 export default defineConfig({
   title: 'Assets Docs',
   description: 'Documentation for assets and related resources.',
   themeConfig: {
+    footer: {
+      message: appVersion,
+    },
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'Projects', link: '/projects/backend' },
       { text: 'Changelog', link: '/changelog/' },
+      { text: appVersion, link: '/changelog/' },
       { text: 'Sign in', link: 'http://app.localhost/signin' }
     ],
     sidebar: [
@@ -28,6 +41,7 @@ export default defineConfig({
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.6.3', link: '/changelog/26.6.3' },
           { text: '26.6.2', link: '/changelog/26.6.2' },
           { text: '26.6.1', link: '/changelog/26.6.1' },
           { text: '26.6.0', link: '/changelog/26.6.0' }

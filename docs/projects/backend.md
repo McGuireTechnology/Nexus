@@ -58,3 +58,12 @@ Default API routes:
 - `GET /users` returns user objects for authenticated requests.
 
 The initial Alembic migration creates the `users` and `revoked_tokens` tables. Primary keys and token IDs use ULIDs.
+
+## Assets
+
+Assets are authenticated API resources with an ULID `id`, `name`, and `serial_number`.
+
+Default asset routes:
+
+- `GET /assets` returns asset objects for authenticated requests.
+- `POST /assets` creates an asset with `name` and `serial_number`.
