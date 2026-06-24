@@ -1,15 +1,35 @@
 # Backlog
 
-This section contains the backlog of planned work, ideas, and feature requests for the Nexus project.
+This page contains the backlog of planned work, ideas, and feature requests for the Nexus project.
 
-- Add backlog items here as new entries.
-- Use this page to track upcoming improvements and enhancements.
+For security-specific work, see the [Security Backlog](security).
 
-## Security backlog
+## Working backlog
 
-- Remove insecure default secrets from `compose.yaml`, including `POSTGRES_PASSWORD` and `JWT_SECRET_KEY`.
-- Require secure production environment values and use Docker secrets / secret management instead of repo defaults.
-- Replace `localStorage` bearer token storage in `frontend/src/App.vue` with a more secure mechanism such as HttpOnly secure cookies, or otherwise harden against XSS.
-- Pin frontend dependency versions instead of using `latest` in `frontend/package.json`.
-- Add browser security headers through Traefik or FastAPI middleware: `Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options`, etc.
-- Run dependency vulnerability audits for both Python and JavaScript dependencies.
+### Nexus platform expansion
+
+![Status](https://img.shields.io/badge/Status-In%20progress-blue)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Core platform expansion. This item represents the foundational work to support the expanded Nexus feature set across core domains.
+
+### Documentation and deployment updates
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Docs and deploy guidance. Continue improving project documentation and deployment references to reflect Nexus changes.
+
+### Backend API refinement
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Low-brightgreen)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+API polish and consistency. Polish API request and response contracts for new Nexus entities and ensure consistent schema modeling.
+
