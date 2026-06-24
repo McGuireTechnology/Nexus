@@ -14,9 +14,12 @@ import {
   Building2,
   CalendarDays,
   CalendarRange,
+  ChevronsLeft,
+  ChevronsRight,
   UserPlus,
   UserRound,
   Users,
+  Wrench,
 } from '@lucide/vue'
 import AuthPanel from '@/components/AuthPanel.vue'
 import { Button } from '@/components/ui/button'
@@ -50,7 +53,8 @@ const users = ref([])
 const assets = ref([])
 const assetModels = ref([])
 const assetAssignments = ref([])
-const assetTransactions = ref([])
+const assetCirculations = ref([])
+const assetRepairs = ref([])
 const persons = ref([])
 const identities = ref([])
 const schools = ref([])
@@ -63,6 +67,15 @@ const message = ref('')
 const isLoading = ref(false)
 const currentPath = ref(window.location.pathname)
 const hasCheckedSession = ref(false)
+const menuFilter = ref('')
+const isSidebarCollapsed = ref(false)
+const isMobileViewport = ref(window.matchMedia('(max-width: 720px)').matches)
+const sidebarTooltip = reactive({
+  visible: false,
+  label: '',
+  x: 0,
+  y: 0,
+})
 
 const signInForm = reactive({
   identifier: '',
@@ -96,13 +109,24 @@ const assetAssignmentForm = reactive({
   endDate: '',
 })
 
-const assetTransactionForm = reactive({
+const assetCirculationForm = reactive({
   assetId: '',
-  transactionType: 'moved_to_location',
+  circulationType: 'moved_to_location',
   personId: '',
   locationId: '',
   occurredAt: '',
   notes: '',
+})
+
+const assetRepairForm = reactive({
+  assetId: '',
+  title: '',
+  description: '',
+  locationId: '',
+  priority: 'normal',
+  status: 'open',
+  reportedAt: '',
+  resolvedAt: '',
 })
 
 const identityForm = reactive({
@@ -144,6 +168,8 @@ const schoolEnrollmentForm = reactive({
 })
 
 const isAuthenticated = computed(() => Boolean(currentUser.value))
+const normalizedMenuFilter = computed(() => menuFilter.value.trim().toLowerCase())
+const sidebarLabelsHidden = computed(() => isMobileViewport.value || isSidebarCollapsed.value)
 const messageTone = computed(() => {
   if (!message.value) return 'info'
 
@@ -173,7 +199,8 @@ const isUsersPage = computed(() => currentPath.value === '/users')
 const isAssetsPage = computed(() => currentPath.value === '/assets')
 const isAssetModelsPage = computed(() => currentPath.value === '/asset-models')
 const isAssetAssignmentsPage = computed(() => currentPath.value === '/asset-assignments')
-const isAssetTransactionsPage = computed(() => currentPath.value === '/asset-transactions')
+const isAssetCirculationsPage = computed(() => currentPath.value === '/asset-circulations')
+const isAssetRepairsPage = computed(() => currentPath.value === '/asset-repairs')
 const isPersonsPage = computed(() => currentPath.value === '/persons')
 const isIdentitiesPage = computed(() => currentPath.value === '/identities')
 const isSchoolsPage = computed(() => currentPath.value === '/schools')
@@ -195,7 +222,8 @@ const protectedRouteActive = computed(
     isAssetsPage.value ||
     isAssetModelsPage.value ||
     isAssetAssignmentsPage.value ||
-    isAssetTransactionsPage.value ||
+    isAssetCirculationsPage.value ||
+    isAssetRepairsPage.value ||
     isPersonsPage.value ||
     isIdentitiesPage.value ||
     isSchoolsPage.value ||
@@ -205,6 +233,84 @@ const protectedRouteActive = computed(
     isLocationsPage.value ||
     isLocationTypesPage.value,
 )
+
+function menuMatches(label) {
+  if (!normalizedMenuFilter.value) {
+    return true
+  }
+
+  return label.toLowerCase().includes(normalizedMenuFilter.value)
+}
+
+function sectionMatches(labels) {
+  return labels.some((label) => menuMatches(label))
+}
+
+const showPlatformSection = computed(() => sectionMatches(['Dashboard']))
+const showAssetsSection = computed(() =>
+  sectionMatches(['Assets', 'Models', 'Assignments', 'Circulations', 'Repairs']),
+)
+const showLocationsSection = computed(() => sectionMatches(['Locations', 'Types']))
+const showCensusSection = computed(() => sectionMatches(['Persons', 'Identities']))
+const showCensusEduSection = computed(() =>
+  sectionMatches(['Schools', 'Years', 'Calendars', 'Enrollments']),
+)
+const showUsersSection = computed(() => sectionMatches(['Users', 'Docs']))
+
+function menuTooltip(label) {
+  return isSidebarCollapsed.value && !isMobileViewport.value ? label : undefined
+}
+
+function menuAriaLabel(label) {
+  return sidebarLabelsHidden.value ? label : undefined
+}
+
+function hideMenuTooltip() {
+  sidebarTooltip.visible = false
+}
+
+function showMenuTooltip(element, label) {
+  if (!isSidebarCollapsed.value || isMobileViewport.value || !label) {
+    hideMenuTooltip()
+    return
+  }
+
+  const rect = element.getBoundingClientRect()
+  sidebarTooltip.label = label
+  sidebarTooltip.x = rect.right + 14
+  sidebarTooltip.y = rect.top + rect.height / 2
+  sidebarTooltip.visible = true
+}
+
+function updateMenuTooltipFromEvent(event) {
+  const container = event.currentTarget
+  const target = event.target.closest('.menu-item[data-tooltip]')
+
+  if (!target || !container.contains(target)) {
+    hideMenuTooltip()
+    return
+  }
+
+  showMenuTooltip(target, target.getAttribute('data-tooltip'))
+}
+
+function toggleSidebar() {
+  if (isMobileViewport.value) {
+    return
+  }
+
+  isSidebarCollapsed.value = !isSidebarCollapsed.value
+  hideMenuTooltip()
+}
+
+function syncViewport() {
+  isMobileViewport.value = window.matchMedia('(max-width: 720px)').matches
+  hideMenuTooltip()
+
+  if (isMobileViewport.value) {
+    isSidebarCollapsed.value = false
+  }
+}
 
 function replacePath(path) {
   window.history.replaceState({}, '', path)
@@ -250,7 +356,8 @@ function clearSessionState() {
   assets.value = []
   assetModels.value = []
   assetAssignments.value = []
-  assetTransactions.value = []
+  assetCirculations.value = []
+  assetRepairs.value = []
   persons.value = []
   identities.value = []
   schools.value = []
@@ -278,7 +385,13 @@ function handleAuthFailure(detail, { suppressMessage = false } = {}) {
 }
 
 function authHeaders() {
-  return {}
+  if (!token.value) {
+    return {}
+  }
+
+  return {
+    Authorization: `Bearer ${token.value}`,
+  }
 }
 
 function assetModelName(modelId) {
@@ -314,12 +427,6 @@ function locationTypeName(typeId) {
 
 function locationName(locationId) {
   return locations.value.find((location) => location.id === locationId)?.name || locationId
-}
-
-function formatTransactionType(value) {
-  return String(value)
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 function formatFieldName(value) {
@@ -374,20 +481,22 @@ async function request(path, options = {}) {
 }
 
 function storeSession(data) {
-  token.value = 'session'
+  token.value = data.access_token
   currentUser.value = data.user
   replacePath('/dashboard')
 }
 
 async function loadCurrentUser() {
   try {
-    currentUser.value = await request('/auth/me')
-    token.value = 'session'
+    currentUser.value = await request('/auth/me', {
+      headers: authHeaders(),
+    })
     await loadUsers()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
-    await loadAssetTransactions()
+    await loadAssetCirculations()
+    await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
     await loadSchools()
@@ -428,8 +537,12 @@ async function loadAssets() {
     assetAssignmentForm.assetId = assets.value[0].id
   }
 
-  if (!assetTransactionForm.assetId && assets.value.length > 0) {
-    assetTransactionForm.assetId = assets.value[0].id
+  if (!assetCirculationForm.assetId && assets.value.length > 0) {
+    assetCirculationForm.assetId = assets.value[0].id
+  }
+
+  if (!assetRepairForm.assetId && assets.value.length > 0) {
+    assetRepairForm.assetId = assets.value[0].id
   }
 }
 
@@ -464,8 +577,8 @@ async function loadPersons() {
     assetAssignmentForm.personId = persons.value[0].id
   }
 
-  if (!assetTransactionForm.personId && persons.value.length > 0) {
-    assetTransactionForm.personId = persons.value[0].id
+  if (!assetCirculationForm.personId && persons.value.length > 0) {
+    assetCirculationForm.personId = persons.value[0].id
   }
 }
 
@@ -544,8 +657,8 @@ async function loadLocations() {
     assetAssignmentForm.locationId = locations.value[0].id
   }
 
-  if (!assetTransactionForm.locationId && locations.value.length > 0) {
-    assetTransactionForm.locationId = locations.value[0].id
+  if (!assetCirculationForm.locationId && locations.value.length > 0) {
+    assetCirculationForm.locationId = locations.value[0].id
   }
 }
 
@@ -557,10 +670,18 @@ async function loadAssetAssignments() {
   })
 }
 
-async function loadAssetTransactions() {
+async function loadAssetCirculations() {
   if (!currentUser.value) return
 
-  assetTransactions.value = await request('/asset-transactions', {
+  assetCirculations.value = await request('/asset-circulations', {
+    headers: authHeaders(),
+  })
+}
+
+async function loadAssetRepairs() {
+  if (!currentUser.value) return
+
+  assetRepairs.value = await request('/asset-repairs', {
     headers: authHeaders(),
   })
 }
@@ -588,7 +709,8 @@ async function signIn() {
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
-    await loadAssetTransactions()
+    await loadAssetCirculations()
+    await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
     await loadSchools()
@@ -623,7 +745,8 @@ async function signUp() {
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
-    await loadAssetTransactions()
+    await loadAssetCirculations()
+    await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
     await loadSchools()
@@ -742,37 +865,77 @@ async function createAssetAssignment() {
   }
 }
 
-async function createAssetTransaction() {
+async function createAssetCirculation() {
   isLoading.value = true
   setMessage('')
 
   try {
-    const requiresPerson = assetTransactionForm.transactionType === 'given_to_person'
+    const requiresPerson = ['issued_to_person', 'returned_from_person'].includes(
+      assetCirculationForm.circulationType,
+    )
     const requiresLocation = [
       'moved_to_location',
-      'received_into_location',
+      'received_at_location',
       'location_confirmation',
-    ].includes(assetTransactionForm.transactionType)
+    ].includes(assetCirculationForm.circulationType)
 
-    await request('/asset-transactions', {
+    await request('/asset-circulations', {
       method: 'POST',
       headers: {
         ...authHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        asset_id: assetTransactionForm.assetId,
-        transaction_type: assetTransactionForm.transactionType,
-        person_id: requiresPerson ? assetTransactionForm.personId : null,
-        location_id: requiresLocation ? assetTransactionForm.locationId : null,
-        occurred_at: assetTransactionForm.occurredAt || null,
-        notes: assetTransactionForm.notes || null,
+        asset_id: assetCirculationForm.assetId,
+        circulation_type: assetCirculationForm.circulationType,
+        person_id: requiresPerson ? assetCirculationForm.personId : null,
+        location_id: requiresLocation ? assetCirculationForm.locationId : null,
+        occurred_at: assetCirculationForm.occurredAt || null,
+        notes: assetCirculationForm.notes || null,
       }),
     })
 
-    assetTransactionForm.occurredAt = ''
-    assetTransactionForm.notes = ''
-    await loadAssetTransactions()
+    assetCirculationForm.occurredAt = ''
+    assetCirculationForm.notes = ''
+    await loadAssetCirculations()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createAssetRepair() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/asset-repairs', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        asset_id: assetRepairForm.assetId,
+        title: assetRepairForm.title,
+        description: assetRepairForm.description || null,
+        location_id: assetRepairForm.locationId || null,
+        status: assetRepairForm.status,
+        priority: assetRepairForm.priority,
+        reported_at: assetRepairForm.reportedAt || null,
+        resolved_at: assetRepairForm.resolvedAt || null,
+      }),
+    })
+
+    assetRepairForm.title = ''
+    assetRepairForm.description = ''
+    assetRepairForm.locationId = ''
+    assetRepairForm.status = 'open'
+    assetRepairForm.priority = 'normal'
+    assetRepairForm.reportedAt = ''
+    assetRepairForm.resolvedAt = ''
+    await loadAssetRepairs()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1006,12 +1169,15 @@ function formatDate(value) {
 
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
+  window.addEventListener('resize', syncViewport)
+  syncViewport()
   await loadCurrentUser()
   redirectFromRoot()
 })
 
 onUnmounted(() => {
   window.removeEventListener('popstate', syncPath)
+  window.removeEventListener('resize', syncViewport)
 })
 </script>
 
@@ -1043,7 +1209,12 @@ onUnmounted(() => {
     </section>
 
     <section v-else-if="protectedRouteActive" class="app-frame">
-      <aside v-if="isAuthenticated" class="left-menu" aria-label="Primary navigation">
+      <aside
+        v-if="isAuthenticated"
+        class="left-menu"
+        :class="{ 'left-menu--collapsed': isSidebarCollapsed && !isMobileViewport }"
+        aria-label="Primary navigation"
+      >
         <div class="menu-brand">
           <span class="menu-logo">N</span>
           <div>
@@ -1052,157 +1223,268 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <nav class="menu-nav">
-          <span class="menu-section-title">Platform</span>
+        <div v-show="!isSidebarCollapsed || isMobileViewport" class="menu-search">
+          <Input
+            v-model="menuFilter"
+            class="menu-search-input"
+            type="search"
+            placeholder="Filter navigation"
+            aria-label="Filter navigation"
+          />
+        </div>
+
+        <nav
+          class="menu-nav"
+          @mouseover="updateMenuTooltipFromEvent"
+          @focusin="updateMenuTooltipFromEvent"
+          @mouseleave="hideMenuTooltip"
+          @focusout="hideMenuTooltip"
+          @scroll.passive="hideMenuTooltip"
+        >
+          <span v-show="showPlatformSection" class="menu-section-title">Platform</span>
           <button
+            v-show="menuMatches('Dashboard')"
             class="menu-item"
             :class="{ active: isDashboard }"
             type="button"
+            :data-tooltip="menuTooltip('Dashboard')"
+            :aria-label="menuAriaLabel('Dashboard')"
             @click="pushPath('/dashboard')"
           >
             <LayoutDashboard class="menu-icon" />
             <span>Dashboard</span>
           </button>
-          <span class="menu-section-title">Assets</span>
+          <span v-show="showAssetsSection" class="menu-section-title">Assets</span>
           <button
+            v-show="menuMatches('Assets')"
             class="menu-item"
             :class="{ active: isAssetsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Assets')"
+            :aria-label="menuAriaLabel('Assets')"
             @click="pushPath('/assets')"
           >
             <Boxes class="menu-icon" />
             <span>Assets</span>
           </button>
           <button
+            v-show="menuMatches('Models')"
             class="menu-item"
             :class="{ active: isAssetModelsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Models')"
+            :aria-label="menuAriaLabel('Models')"
             @click="pushPath('/asset-models')"
           >
             <Layers class="menu-icon" />
             <span>Models</span>
           </button>
           <button
+            v-show="menuMatches('Assignments')"
             class="menu-item"
             :class="{ active: isAssetAssignmentsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Assignments')"
+            :aria-label="menuAriaLabel('Assignments')"
             @click="pushPath('/asset-assignments')"
           >
             <ClipboardList class="menu-icon" />
             <span>Assignments</span>
           </button>
           <button
+            v-show="menuMatches('Circulations')"
             class="menu-item"
-            :class="{ active: isAssetTransactionsPage }"
+            :class="{ active: isAssetCirculationsPage }"
             type="button"
-            @click="pushPath('/asset-transactions')"
+            :data-tooltip="menuTooltip('Circulations')"
+            :aria-label="menuAriaLabel('Circulations')"
+            @click="pushPath('/asset-circulations')"
           >
             <ArrowRightLeft class="menu-icon" />
-            <span>Transactions</span>
+            <span>Circulations</span>
           </button>
-          <span class="menu-section-title">Locations</span>
           <button
+            v-show="menuMatches('Repairs')"
+            class="menu-item"
+            :class="{ active: isAssetRepairsPage }"
+            type="button"
+            :data-tooltip="menuTooltip('Repairs')"
+            :aria-label="menuAriaLabel('Repairs')"
+            @click="pushPath('/asset-repairs')"
+          >
+            <Wrench class="menu-icon" />
+            <span>Repairs</span>
+          </button>
+          <span v-show="showLocationsSection" class="menu-section-title">Locations</span>
+          <button
+            v-show="menuMatches('Locations')"
             class="menu-item"
             :class="{ active: isLocationsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Locations')"
+            :aria-label="menuAriaLabel('Locations')"
             @click="pushPath('/locations')"
           >
             <MapPin class="menu-icon" />
             <span>Locations</span>
           </button>
           <button
+            v-show="menuMatches('Types')"
             class="menu-item"
             :class="{ active: isLocationTypesPage }"
             type="button"
+            :data-tooltip="menuTooltip('Types')"
+            :aria-label="menuAriaLabel('Types')"
             @click="pushPath('/location-types')"
           >
             <Tags class="menu-icon" />
             <span>Types</span>
           </button>
-          <span class="menu-section-title">Census</span>
+          <span v-show="showCensusSection" class="menu-section-title">Census</span>
           <button
+            v-show="menuMatches('Persons')"
             class="menu-item"
             :class="{ active: isPersonsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Persons')"
+            :aria-label="menuAriaLabel('Persons')"
             @click="pushPath('/persons')"
           >
             <UserRound class="menu-icon" />
             <span>Persons</span>
           </button>
           <button
+            v-show="menuMatches('Identities')"
             class="menu-item"
             :class="{ active: isIdentitiesPage }"
             type="button"
+            :data-tooltip="menuTooltip('Identities')"
+            :aria-label="menuAriaLabel('Identities')"
             @click="pushPath('/identities')"
           >
             <IdCard class="menu-icon" />
             <span>Identities</span>
           </button>
-          <span class="menu-section-title">Census Edu</span>
+          <span v-show="showCensusEduSection" class="menu-section-title">Census Edu</span>
           <button
+            v-show="menuMatches('Schools')"
             class="menu-item"
             :class="{ active: isSchoolsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Schools')"
+            :aria-label="menuAriaLabel('Schools')"
             @click="pushPath('/schools')"
           >
             <Building2 class="menu-icon" />
             <span>Schools</span>
           </button>
           <button
+            v-show="menuMatches('Years')"
             class="menu-item"
             :class="{ active: isSchoolYearsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Years')"
+            :aria-label="menuAriaLabel('Years')"
             @click="pushPath('/school-years')"
           >
             <CalendarRange class="menu-icon" />
             <span>Years</span>
           </button>
           <button
+            v-show="menuMatches('Calendars')"
             class="menu-item"
             :class="{ active: isSchoolCalendarsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Calendars')"
+            :aria-label="menuAriaLabel('Calendars')"
             @click="pushPath('/school-calendars')"
           >
             <CalendarDays class="menu-icon" />
             <span>Calendars</span>
           </button>
           <button
+            v-show="menuMatches('Enrollments')"
             class="menu-item"
             :class="{ active: isSchoolEnrollmentsPage }"
             type="button"
+            :data-tooltip="menuTooltip('Enrollments')"
+            :aria-label="menuAriaLabel('Enrollments')"
             @click="pushPath('/school-enrollments')"
           >
             <UserPlus class="menu-icon" />
             <span>Enrollments</span>
           </button>
-          <span class="menu-section-title">Users</span>
+          <span v-show="showUsersSection" class="menu-section-title">Users</span>
           <button
+            v-show="menuMatches('Users')"
             class="menu-item"
             :class="{ active: isUsersPage }"
             type="button"
+            :data-tooltip="menuTooltip('Users')"
+            :aria-label="menuAriaLabel('Users')"
             @click="pushPath('/users')"
           >
             <Users class="menu-icon" />
             <span>Users</span>
           </button>
-          <button class="menu-item" type="button" @click="openDocs">
+          <button
+            v-show="menuMatches('Docs')"
+            class="menu-item"
+            type="button"
+            :data-tooltip="menuTooltip('Docs')"
+            :aria-label="menuAriaLabel('Docs')"
+            @click="openDocs"
+          >
             <BookOpen class="menu-icon" />
             <span>Docs</span>
           </button>
         </nav>
 
-        <div class="menu-footer">
+        <div
+          class="menu-footer"
+          @mouseover="updateMenuTooltipFromEvent"
+          @focusin="updateMenuTooltipFromEvent"
+          @mouseleave="hideMenuTooltip"
+          @focusout="hideMenuTooltip"
+        >
           <div v-if="currentUser" class="menu-user">
             <strong>{{ currentUser.username }}</strong>
             <span>{{ currentUser.email }}</span>
           </div>
-          <button class="menu-item menu-item--danger" type="button" @click="signOut">
-            <LogOut class="menu-icon" />
-            <span>Sign out</span>
-          </button>
+          <div class="menu-footer-actions">
+            <button
+              class="menu-item menu-item--danger menu-item--signout"
+              type="button"
+              :data-tooltip="menuTooltip('Sign out')"
+              :aria-label="menuAriaLabel('Sign out')"
+              @click="signOut"
+            >
+              <LogOut class="menu-icon" />
+              <span>Sign out</span>
+            </button>
+            <button
+              class="menu-collapse-toggle"
+              type="button"
+              :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+              :title="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+              @click="toggleSidebar"
+            >
+              <ChevronsRight v-if="isSidebarCollapsed" class="menu-collapse-icon" />
+              <ChevronsLeft v-else class="menu-collapse-icon" />
+            </button>
+          </div>
           <span class="app-version">{{ APP_VERSION }}</span>
         </div>
       </aside>
+
+      <div
+        v-if="sidebarTooltip.visible"
+        class="menu-tooltip-overlay"
+        :style="{ left: `${sidebarTooltip.x}px`, top: `${sidebarTooltip.y}px` }"
+        role="tooltip"
+      >
+        {{ sidebarTooltip.label }}
+      </div>
 
       <section class="app-content">
         <section v-if="!isAuthenticated" class="auth-layout" aria-label="Authentication">
@@ -1238,9 +1520,10 @@ onUnmounted(() => {
                   <Button variant="outline" @click="pushPath('/asset-assignments')">
                     Assignments
                   </Button>
-                  <Button variant="outline" @click="pushPath('/asset-transactions')">
-                    Transactions
+                  <Button variant="outline" @click="pushPath('/asset-circulations')">
+                    Circulations
                   </Button>
+                  <Button variant="outline" @click="pushPath('/asset-repairs')">Repairs</Button>
                   <Button variant="outline" @click="pushPath('/locations')">Locations</Button>
                   <Button variant="outline" @click="pushPath('/persons')">Census</Button>
                   <Button variant="outline" @click="pushPath('/schools')">Census Edu</Button>
@@ -1286,8 +1569,16 @@ onUnmounted(() => {
                 <Card>
                   <CardHeader>
                     <p class="eyebrow">Assets module</p>
-                    <CardTitle>{{ assetTransactions.length }}</CardTitle>
-                    <CardDescription>Asset movement, receipt, maintenance, and audit events.</CardDescription>
+                    <CardTitle>{{ assetCirculations.length }}</CardTitle>
+                    <CardDescription>Circulation records tracked across assets.</CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Assets module</p>
+                    <CardTitle>{{ assetRepairs.length }}</CardTitle>
+                    <CardDescription>Repair records tracked across assets.</CardDescription>
                   </CardHeader>
                 </Card>
 
@@ -1674,26 +1965,28 @@ onUnmounted(() => {
             </section>
           </section>
 
-          <section v-else-if="isAssetTransactionsPage" class="workspace">
+          <section v-else-if="isAssetCirculationsPage" class="workspace">
             <header class="topbar">
               <div>
                 <p class="eyebrow">Assets module</p>
-                <h1>Transactions</h1>
+                <h1>Circulations</h1>
               </div>
             </header>
 
-            <section class="management-view" aria-label="Asset transactions">
+            <section class="management-view" aria-label="Asset circulations">
               <Card>
                 <CardHeader>
-                  <CardTitle>Add transaction</CardTitle>
-                  <CardDescription>Record an asset movement, receipt, maintenance, or audit event.</CardDescription>
+                  <CardTitle>Add circulation</CardTitle>
+                  <CardDescription>
+                    Track movement and custody circulation for each asset.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createAssetTransaction">
+                  <form class="management-form management-form--identity" @submit.prevent="createAssetCirculation">
                     <Label>
                       Asset
                       <select
-                        v-model="assetTransactionForm.assetId"
+                        v-model="assetCirculationForm.assetId"
                         class="select-control"
                         required
                         :disabled="assets.length === 0"
@@ -1708,22 +2001,28 @@ onUnmounted(() => {
                     <Label>
                       Type
                       <select
-                        v-model="assetTransactionForm.transactionType"
+                        v-model="assetCirculationForm.circulationType"
                         class="select-control"
                         required
                       >
-                        <option value="given_to_person">Given to person</option>
+                        <option value="issued_to_person">Issued to person</option>
+                        <option value="returned_from_person">Returned from person</option>
                         <option value="moved_to_location">Moved to location</option>
-                        <option value="received_into_location">Received into location</option>
-                        <option value="maintenance">Maintenance</option>
+                        <option value="received_at_location">Received at location</option>
                         <option value="location_confirmation">Location confirmation</option>
                       </select>
                     </Label>
 
-                    <Label v-if="assetTransactionForm.transactionType === 'given_to_person'">
+                    <Label
+                      v-if="
+                        ['issued_to_person', 'returned_from_person'].includes(
+                          assetCirculationForm.circulationType,
+                        )
+                      "
+                    >
                       Person
                       <select
-                        v-model="assetTransactionForm.personId"
+                        v-model="assetCirculationForm.personId"
                         class="select-control"
                         required
                         :disabled="persons.length === 0"
@@ -1739,14 +2038,14 @@ onUnmounted(() => {
                       v-if="
                         [
                           'moved_to_location',
-                          'received_into_location',
+                          'received_at_location',
                           'location_confirmation',
-                        ].includes(assetTransactionForm.transactionType)
+                        ].includes(assetCirculationForm.circulationType)
                       "
                     >
                       Location
                       <select
-                        v-model="assetTransactionForm.locationId"
+                        v-model="assetCirculationForm.locationId"
                         class="select-control"
                         required
                         :disabled="locations.length === 0"
@@ -1760,30 +2059,32 @@ onUnmounted(() => {
 
                     <Label>
                       Occurred
-                      <Input v-model="assetTransactionForm.occurredAt" type="datetime-local" />
+                      <Input v-model="assetCirculationForm.occurredAt" type="datetime-local" />
                     </Label>
 
                     <Label>
                       Notes
-                      <Input v-model="assetTransactionForm.notes" autocomplete="off" maxlength="2000" />
+                      <Input v-model="assetCirculationForm.notes" autocomplete="off" maxlength="2000" />
                     </Label>
 
                     <Button
                       :disabled="
                         isLoading ||
                         assets.length === 0 ||
-                        (assetTransactionForm.transactionType === 'given_to_person' &&
+                        (['issued_to_person', 'returned_from_person'].includes(
+                          assetCirculationForm.circulationType,
+                        ) &&
                           persons.length === 0) ||
                         ([
                           'moved_to_location',
-                          'received_into_location',
+                          'received_at_location',
                           'location_confirmation',
-                        ].includes(assetTransactionForm.transactionType) &&
+                        ].includes(assetCirculationForm.circulationType) &&
                           locations.length === 0)
                       "
                       type="submit"
                     >
-                      Add transaction
+                      Add circulation
                     </Button>
                   </form>
                 </CardContent>
@@ -1791,8 +2092,8 @@ onUnmounted(() => {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Transactions</CardTitle>
-                  <CardDescription>{{ assetTransactions.length }} tracked records</CardDescription>
+                  <CardTitle>Circulations</CardTitle>
+                  <CardDescription>{{ assetCirculations.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Table>
@@ -1805,20 +2106,159 @@ onUnmounted(() => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      <TableRow v-for="transaction in assetTransactions" :key="transaction.id">
-                        <TableCell>{{ assetName(transaction.asset_id) }}</TableCell>
-                        <TableCell>{{ formatTransactionType(transaction.transaction_type) }}</TableCell>
+                      <TableRow v-for="circulation in assetCirculations" :key="circulation.id">
+                        <TableCell>{{ assetName(circulation.asset_id) }}</TableCell>
+                        <TableCell>{{ formatFieldName(circulation.circulation_type) }}</TableCell>
                         <TableCell>
                           {{
-                            transaction.location_id
-                              ? locationName(transaction.location_id)
-                              : personName(transaction.person_id)
+                            circulation.location_id
+                              ? locationName(circulation.location_id)
+                              : personName(circulation.person_id)
                           }}
                         </TableCell>
-                        <TableCell>{{ formatDate(transaction.occurred_at) }}</TableCell>
+                        <TableCell>{{ formatDate(circulation.occurred_at) }}</TableCell>
                       </TableRow>
-                      <TableRow v-if="assetTransactions.length === 0">
-                        <TableCell colspan="4">No transactions yet.</TableCell>
+                      <TableRow v-if="assetCirculations.length === 0">
+                        <TableCell colspan="4">No circulations yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isAssetRepairsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Assets module</p>
+                <h1>Repairs</h1>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="Asset repairs">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Add repair</CardTitle>
+                  <CardDescription>
+                    Create and track dedicated asset repair records.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--identity" @submit.prevent="createAssetRepair">
+                    <Label>
+                      Asset
+                      <select
+                        v-model="assetRepairForm.assetId"
+                        class="select-control"
+                        required
+                        :disabled="assets.length === 0"
+                      >
+                        <option value="" disabled>Select an asset</option>
+                        <option v-for="asset in assets" :key="asset.id" :value="asset.id">
+                          {{ asset.name }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Title
+                      <Input v-model="assetRepairForm.title" autocomplete="off" maxlength="160" required />
+                    </Label>
+
+                    <Label>
+                      Priority
+                      <select v-model="assetRepairForm.priority" class="select-control" required>
+                        <option value="low">Low</option>
+                        <option value="normal">Normal</option>
+                        <option value="high">High</option>
+                        <option value="critical">Critical</option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Status
+                      <select v-model="assetRepairForm.status" class="select-control" required>
+                        <option value="open">Open</option>
+                        <option value="in_progress">In progress</option>
+                        <option value="resolved">Resolved</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Location
+                      <select v-model="assetRepairForm.locationId" class="select-control">
+                        <option value="">No location</option>
+                        <option v-for="location in locations" :key="location.id" :value="location.id">
+                          {{ location.name }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Reported
+                      <Input v-model="assetRepairForm.reportedAt" type="datetime-local" />
+                    </Label>
+
+                    <Label>
+                      Resolved
+                      <Input
+                        v-model="assetRepairForm.resolvedAt"
+                        type="datetime-local"
+                        :disabled="assetRepairForm.status !== 'resolved'"
+                      />
+                    </Label>
+
+                    <Label>
+                      Description
+                      <Input v-model="assetRepairForm.description" autocomplete="off" maxlength="2000" />
+                    </Label>
+
+                    <Button
+                      :disabled="
+                        isLoading ||
+                        assets.length === 0 ||
+                        !assetRepairForm.title.trim()
+                      "
+                      type="submit"
+                    >
+                      Add repair
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Repairs</CardTitle>
+                  <CardDescription>{{ assetRepairs.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Asset</TableHead>
+                        <TableHead>Title</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Priority</TableHead>
+                        <TableHead>Location</TableHead>
+                        <TableHead>Reported</TableHead>
+                        <TableHead>Resolved</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="repair in assetRepairs" :key="repair.id">
+                        <TableCell>{{ assetName(repair.asset_id) }}</TableCell>
+                        <TableCell>{{ repair.title }}</TableCell>
+                        <TableCell>{{ formatFieldName(repair.status) }}</TableCell>
+                        <TableCell>{{ formatFieldName(repair.priority) }}</TableCell>
+                        <TableCell>{{ repair.location_id ? locationName(repair.location_id) : '' }}</TableCell>
+                        <TableCell>{{ formatDate(repair.reported_at) }}</TableCell>
+                        <TableCell>{{ repair.resolved_at ? formatDate(repair.resolved_at) : '' }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="assetRepairs.length === 0">
+                        <TableCell colspan="7">No repairs yet.</TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>

@@ -11,6 +11,7 @@
     "backend:dev": "uvicorn backend.app.main:app --reload",
     "backend:migrate": "alembic upgrade head",
     "frontend:dev": "npm run dev -w frontend",
+    "frontend:dev:local": "npm run dev -w frontend -- --host app.localhost --port 5173 --strictPort",
     "frontend:build": "npm run build -w frontend",
     "frontend:preview": "npm run preview -w frontend"
   },

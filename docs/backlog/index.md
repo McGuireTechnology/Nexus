@@ -41,3 +41,12 @@ API polish and consistency. Polish API request and response contracts for new Ne
 ![Created](https://img.shields.io/badge/Created-2026--06--24-4b5563)
 
 Auth UX reliability. Ensure expired or invalid tokens immediately clear local auth state, redirect users to sign-in, and show a clear session-expired message instead of appearing signed in.
+
+### Asset domain first-class object migration
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--24-4b5563)
+
+Assets domain restructuring. Replace legacy asset transactions with first-class `Asset Circulation` and `Asset Repair` objects across frontend workflows, backend APIs, and database schema.

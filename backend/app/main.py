@@ -147,32 +147,60 @@ class AssetAssignmentPublic(BaseModel):
     created_at: datetime
 
 
-AssetTransactionType = Literal[
-    "given_to_person",
+AssetCirculationType = Literal[
+    "issued_to_person",
+    "returned_from_person",
     "moved_to_location",
-    "received_into_location",
-    "maintenance",
+    "received_at_location",
     "location_confirmation",
 ]
 
 
-class AssetTransactionCreate(BaseModel):
+class AssetCirculationCreate(BaseModel):
     asset_id: str = Field(min_length=26, max_length=26)
-    transaction_type: AssetTransactionType
+    circulation_type: AssetCirculationType
     person_id: str | None = Field(default=None, max_length=26)
     location_id: str | None = Field(default=None, max_length=26)
     occurred_at: datetime | None = None
     notes: str | None = Field(default=None, max_length=2000)
 
 
-class AssetTransactionPublic(BaseModel):
+class AssetCirculationPublic(BaseModel):
     id: str
     asset_id: str
-    transaction_type: str
+    circulation_type: str
     person_id: str | None = None
     location_id: str | None = None
     occurred_at: datetime
     notes: str | None = None
+    created_at: datetime
+
+
+AssetRepairStatus = Literal["open", "in_progress", "resolved", "cancelled"]
+AssetRepairPriority = Literal["low", "normal", "high", "critical"]
+
+
+class AssetRepairCreate(BaseModel):
+    asset_id: str = Field(min_length=26, max_length=26)
+    title: str = Field(min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=2000)
+    location_id: str | None = Field(default=None, max_length=26)
+    status: AssetRepairStatus = "open"
+    priority: AssetRepairPriority = "normal"
+    reported_at: datetime | None = None
+    resolved_at: datetime | None = None
+
+
+class AssetRepairPublic(BaseModel):
+    id: str
+    asset_id: str
+    title: str
+    description: str | None = None
+    location_id: str | None = None
+    status: str
+    priority: str
+    reported_at: datetime
+    resolved_at: datetime | None = None
     created_at: datetime
 
 
@@ -415,15 +443,30 @@ def asset_assignment_from_row(row: Mapping[str, Any]) -> AssetAssignmentPublic:
     )
 
 
-def asset_transaction_from_row(row: Mapping[str, Any]) -> AssetTransactionPublic:
-    return AssetTransactionPublic(
+def asset_circulation_from_row(row: Mapping[str, Any]) -> AssetCirculationPublic:
+    return AssetCirculationPublic(
         id=str(row["id"]),
         asset_id=str(row["asset_id"]),
-        transaction_type=row["transaction_type"],
+        circulation_type=row["circulation_type"],
         person_id=str(row["person_id"]) if row["person_id"] else None,
         location_id=str(row["location_id"]) if row["location_id"] else None,
         occurred_at=row["occurred_at"],
         notes=row["notes"],
+        created_at=row["created_at"],
+    )
+
+
+def asset_repair_from_row(row: Mapping[str, Any]) -> AssetRepairPublic:
+    return AssetRepairPublic(
+        id=str(row["id"]),
+        asset_id=str(row["asset_id"]),
+        title=row["title"],
+        description=row["description"],
+        location_id=str(row["location_id"]) if row["location_id"] else None,
+        status=row["status"],
+        priority=row["priority"],
+        reported_at=row["reported_at"],
+        resolved_at=row["resolved_at"],
         created_at=row["created_at"],
     )
 
@@ -968,73 +1011,97 @@ def create_asset_assignment(
     return created_assignment
 
 
-@app.get("/asset-transactions", response_model=list[AssetTransactionPublic])
-def list_asset_transactions(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+@app.get("/asset-circulations", response_model=list[AssetCirculationPublic])
+def list_asset_circulations(current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
         return [
-            asset_transaction_from_row(row)
+            asset_circulation_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, asset_id, transaction_type, person_id, location_id, occurred_at, notes, created_at
-                FROM asset_transactions
+                SELECT
+                    id,
+                    asset_id,
+                    circulation_type,
+                    person_id,
+                    location_id,
+                    occurred_at,
+                    notes,
+                    created_at
+                FROM asset_circulations
                 ORDER BY occurred_at DESC, created_at DESC
-                """
+                """,
             )
         ]
 
 
 @app.post(
-    "/asset-transactions",
-    response_model=AssetTransactionPublic,
+    "/asset-circulations",
+    response_model=AssetCirculationPublic,
     status_code=status.HTTP_201_CREATED,
 )
-def create_asset_transaction(
-    transaction: AssetTransactionCreate,
+def create_asset_circulation(
+    circulation: AssetCirculationCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    person_required = transaction.transaction_type == "given_to_person"
-    location_required = transaction.transaction_type in {
+    person_required = circulation.circulation_type in {
+        "issued_to_person",
+        "returned_from_person",
+    }
+    location_required = circulation.circulation_type in {
         "moved_to_location",
-        "received_into_location",
+        "received_at_location",
         "location_confirmation",
     }
 
-    if person_required and not transaction.person_id:
+    if person_required and not circulation.person_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="This transaction type requires a person.",
+            detail="This circulation type requires a person.",
         )
 
-    if location_required and not transaction.location_id:
+    if location_required and not circulation.location_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="This transaction type requires a location.",
+            detail="This circulation type requires a location.",
         )
 
-    occurred_at = transaction.occurred_at or datetime.now(timezone.utc)
+    occurred_at = circulation.occurred_at or datetime.now(timezone.utc)
 
     with get_session() as session:
-        created_transaction_row = None
+        created_circulation_row = None
         try:
-            created_transaction_row = fetch_one(
+            created_circulation_row = fetch_one(
                 session,
                 """
-                INSERT INTO asset_transactions (
-                    id, asset_id, transaction_type, person_id, location_id, occurred_at, notes
+                INSERT INTO asset_circulations (
+                    id,
+                    asset_id,
+                    circulation_type,
+                    person_id,
+                    location_id,
+                    occurred_at,
+                    notes
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
-                RETURNING id, asset_id, transaction_type, person_id, location_id,
-                    occurred_at, notes, created_at
+                RETURNING
+                    id,
+                    asset_id,
+                    circulation_type,
+                    person_id,
+                    location_id,
+                    occurred_at,
+                    notes,
+                    created_at
                 """,
                 (
                     generate_ulid(),
-                    transaction.asset_id,
-                    transaction.transaction_type,
-                    transaction.person_id,
-                    transaction.location_id,
+                    circulation.asset_id,
+                    circulation.circulation_type,
+                    circulation.person_id,
+                    circulation.location_id,
                     occurred_at,
-                    transaction.notes.strip() if transaction.notes else None,
+                    circulation.notes.strip() if circulation.notes else None,
                 ),
             )
             session.commit()
@@ -1043,13 +1110,119 @@ def create_asset_transaction(
             raise_integrity_http_error(
                 exc,
                 foreign_key_message="Asset, person, or location does not exist.",
-                check_message="Transaction type is not supported.",
+                check_message="Circulation type is not supported.",
             )
 
-        assert created_transaction_row is not None
-        created_transaction = asset_transaction_from_row(created_transaction_row)
+        assert created_circulation_row is not None
+        created_circulation = asset_circulation_from_row(created_circulation_row)
 
-    return created_transaction
+    return created_circulation
+
+
+@app.get("/asset-repairs", response_model=list[AssetRepairPublic])
+def list_asset_repairs(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        return [
+            asset_repair_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT
+                    id,
+                    asset_id,
+                    title,
+                    description,
+                    location_id,
+                    status,
+                    priority,
+                    reported_at,
+                    resolved_at,
+                    created_at
+                FROM asset_repairs
+                ORDER BY reported_at DESC, created_at DESC
+                """,
+            )
+        ]
+
+
+@app.post("/asset-repairs", response_model=AssetRepairPublic, status_code=status.HTTP_201_CREATED)
+def create_asset_repair(
+    repair: AssetRepairCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    reported_at = repair.reported_at or datetime.now(timezone.utc)
+    resolved_at = repair.resolved_at
+
+    if resolved_at and resolved_at < reported_at:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resolved time must be at or after reported time.",
+        )
+
+    if repair.status == "resolved" and not resolved_at:
+        resolved_at = datetime.now(timezone.utc)
+
+    if resolved_at and repair.status != "resolved":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resolved time requires status resolved.",
+        )
+
+    with get_session() as session:
+        created_repair_row = None
+        try:
+            created_repair_row = fetch_one(
+                session,
+                """
+                INSERT INTO asset_repairs (
+                    id,
+                    asset_id,
+                    title,
+                    description,
+                    location_id,
+                    status,
+                    priority,
+                    reported_at,
+                    resolved_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING
+                    id,
+                    asset_id,
+                    title,
+                    description,
+                    location_id,
+                    status,
+                    priority,
+                    reported_at,
+                    resolved_at,
+                    created_at
+                """,
+                (
+                    generate_ulid(),
+                    repair.asset_id,
+                    repair.title.strip(),
+                    repair.description.strip() if repair.description else None,
+                    repair.location_id,
+                    repair.status,
+                    repair.priority,
+                    reported_at,
+                    resolved_at,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Asset or location does not exist.",
+                check_message="Repair values are invalid.",
+            )
+
+        assert created_repair_row is not None
+        created_repair = asset_repair_from_row(created_repair_row)
+
+    return created_repair
 
 
 @app.get("/persons", response_model=list[PersonPublic])

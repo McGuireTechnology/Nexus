@@ -47,3 +47,27 @@ For production, use Docker secret files and the Compose production overlay inste
 
 - Guide: `docs/guide/production-secrets.md`
 - Overlay: `compose.prod.yaml`
+
+## Faster Local Frontend Workflow
+
+For day-to-day UI work, run only backend and database in Docker and run the frontend locally with Vite.
+
+1. Start backend dependencies:
+
+```sh
+docker compose up -d postgres backend
+```
+
+1. Stop the frontend container if it is running:
+
+```sh
+docker compose stop frontend
+```
+
+1. Run the frontend locally on `app.localhost:5173`:
+
+```sh
+npm run frontend:dev:local
+```
+
+This gives much faster hot-reload loops while still using the containerized API at `http://api.localhost`.
