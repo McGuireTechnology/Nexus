@@ -148,6 +148,29 @@ const schoolEnrollmentForm = reactive({
 })
 
 const isAuthenticated = computed(() => Boolean(token.value && currentUser.value))
+const messageTone = computed(() => {
+  if (!message.value) return 'info'
+
+  const value = message.value.toLowerCase()
+
+  if (
+    /(incorrect|invalid|failed|not exist|cannot|required|expired|unauthorized|error|conflict)/.test(
+      value,
+    )
+  ) {
+    return 'danger'
+  }
+
+  if (/(warning|caution|threshold|review)/.test(value)) {
+    return 'warning'
+  }
+
+  if (/(success|saved|created|updated|signed out|complete|ok)/.test(value)) {
+    return 'success'
+  }
+
+  return 'info'
+})
 const isSignInPage = computed(() => currentPath.value === '/signin')
 const isDashboard = computed(() => currentPath.value === '/dashboard')
 const isUsersPage = computed(() => currentPath.value === '/users')
@@ -1014,7 +1037,7 @@ onUnmounted(() => {
         <p class="app-version app-version--auth">{{ APP_VERSION }}</p>
       </section>
 
-      <Card v-if="message" class="status-message" role="status">
+      <Card v-if="message" :class="['status-message', `status-message--${messageTone}`]" role="status">
         <CardContent>{{ message }}</CardContent>
       </Card>
     </section>
@@ -2460,7 +2483,7 @@ onUnmounted(() => {
           </section>
         </template>
 
-        <Card v-if="message" class="status-message" role="status">
+        <Card v-if="message" :class="['status-message', `status-message--${messageTone}`]" role="status">
           <CardContent>{{ message }}</CardContent>
         </Card>
       </section>

@@ -1,25 +1,27 @@
 import os
 import re
+from functools import lru_cache
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import jwt
-import psycopg
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from psycopg.rows import dict_row
+from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
+from sqlmodel import Session, create_engine
 
 from backend.app.ids import generate_ulid
 
 
 def read_app_version() -> str:
-    version_path = Path(__file__).resolve().parents[2] / "VERSIONS"
+    version_path = Path(__file__).resolve().parents[2] / "VERSION"
 
     if version_path.exists():
         return version_path.read_text(encoding="utf-8").strip()
@@ -268,10 +270,65 @@ def require_database_url() -> str:
     return DATABASE_URL
 
 
+@lru_cache(maxsize=1)
+def get_engine():
+    database_url = require_database_url()
+    if database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return create_engine(database_url, pool_pre_ping=True)
+
+
 @contextmanager
-def get_connection():
-    with psycopg.connect(require_database_url(), row_factory=dict_row) as connection:
-        yield connection
+def get_session():
+    with Session(get_engine()) as session:
+        yield session
+
+
+def fetch_one(session: Session, statement: str, params: tuple = ()) -> Any:
+    return session.connection().exec_driver_sql(statement, params).mappings().first()
+
+
+def fetch_all(session: Session, statement: str, params: tuple = ()) -> Any:
+    return session.connection().exec_driver_sql(statement, params).mappings().all()
+
+
+def execute_sql(session: Session, statement: str, params: tuple = ()):
+    return session.connection().exec_driver_sql(statement, params)
+
+
+def integrity_error_type(exc: IntegrityError) -> str:
+    original_error = getattr(exc, "orig", None)
+    return type(original_error).__name__ if original_error else ""
+
+
+def raise_integrity_http_error(
+    exc: IntegrityError,
+    *,
+    unique_message: str | None = None,
+    foreign_key_message: str | None = None,
+    check_message: str | None = None,
+):
+    error_type = integrity_error_type(exc)
+
+    if error_type == "UniqueViolation" and unique_message:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=unique_message,
+        ) from exc
+
+    if error_type == "ForeignKeyViolation" and foreign_key_message:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=foreign_key_message,
+        ) from exc
+
+    if error_type == "CheckViolation" and check_message:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=check_message,
+        ) from exc
+
+    raise exc
 
 
 def normalize_email(email: str) -> str:
@@ -286,7 +343,7 @@ def normalize_email(email: str) -> str:
     return normalized
 
 
-def user_from_row(row: dict) -> UserPublic:
+def user_from_row(row: Mapping[str, Any]) -> UserPublic:
     return UserPublic(
         id=str(row["id"]),
         username=row["username"],
@@ -296,7 +353,7 @@ def user_from_row(row: dict) -> UserPublic:
     )
 
 
-def asset_model_from_row(row: dict) -> AssetModelPublic:
+def asset_model_from_row(row: Mapping[str, Any]) -> AssetModelPublic:
     return AssetModelPublic(
         id=str(row["id"]),
         name=row["name"],
@@ -305,7 +362,7 @@ def asset_model_from_row(row: dict) -> AssetModelPublic:
     )
 
 
-def asset_from_row(row: dict) -> AssetPublic:
+def asset_from_row(row: Mapping[str, Any]) -> AssetPublic:
     return AssetPublic(
         id=str(row["id"]),
         model_id=str(row["model_id"]),
@@ -316,7 +373,7 @@ def asset_from_row(row: dict) -> AssetPublic:
     )
 
 
-def asset_assignment_from_row(row: dict) -> AssetAssignmentPublic:
+def asset_assignment_from_row(row: Mapping[str, Any]) -> AssetAssignmentPublic:
     return AssetAssignmentPublic(
         id=str(row["id"]),
         asset_id=str(row["asset_id"]),
@@ -328,7 +385,7 @@ def asset_assignment_from_row(row: dict) -> AssetAssignmentPublic:
     )
 
 
-def asset_transaction_from_row(row: dict) -> AssetTransactionPublic:
+def asset_transaction_from_row(row: Mapping[str, Any]) -> AssetTransactionPublic:
     return AssetTransactionPublic(
         id=str(row["id"]),
         asset_id=str(row["asset_id"]),
@@ -341,14 +398,14 @@ def asset_transaction_from_row(row: dict) -> AssetTransactionPublic:
     )
 
 
-def person_from_row(row: dict) -> PersonPublic:
+def person_from_row(row: Mapping[str, Any]) -> PersonPublic:
     return PersonPublic(
         id=str(row["id"]),
         current_identity_id=str(row["current_identity_id"]) if row["current_identity_id"] else None,
     )
 
 
-def identity_from_row(row: dict) -> IdentityPublic:
+def identity_from_row(row: Mapping[str, Any]) -> IdentityPublic:
     return IdentityPublic(
         id=str(row["id"]),
         person_id=str(row["person_id"]),
@@ -358,7 +415,7 @@ def identity_from_row(row: dict) -> IdentityPublic:
     )
 
 
-def school_from_row(row: dict) -> SchoolPublic:
+def school_from_row(row: Mapping[str, Any]) -> SchoolPublic:
     return SchoolPublic(
         id=str(row["id"]),
         name=row["name"],
@@ -366,7 +423,7 @@ def school_from_row(row: dict) -> SchoolPublic:
     )
 
 
-def school_year_from_row(row: dict) -> SchoolYearPublic:
+def school_year_from_row(row: Mapping[str, Any]) -> SchoolYearPublic:
     return SchoolYearPublic(
         id=str(row["id"]),
         name=row["name"],
@@ -376,7 +433,7 @@ def school_year_from_row(row: dict) -> SchoolYearPublic:
     )
 
 
-def school_calendar_from_row(row: dict) -> SchoolCalendarPublic:
+def school_calendar_from_row(row: Mapping[str, Any]) -> SchoolCalendarPublic:
     return SchoolCalendarPublic(
         id=str(row["id"]),
         school_id=str(row["school_id"]),
@@ -386,7 +443,7 @@ def school_calendar_from_row(row: dict) -> SchoolCalendarPublic:
     )
 
 
-def school_enrollment_from_row(row: dict) -> SchoolEnrollmentPublic:
+def school_enrollment_from_row(row: Mapping[str, Any]) -> SchoolEnrollmentPublic:
     return SchoolEnrollmentPublic(
         id=str(row["id"]),
         person_id=str(row["person_id"]),
@@ -395,7 +452,7 @@ def school_enrollment_from_row(row: dict) -> SchoolEnrollmentPublic:
     )
 
 
-def location_type_from_row(row: dict) -> LocationTypePublic:
+def location_type_from_row(row: Mapping[str, Any]) -> LocationTypePublic:
     return LocationTypePublic(
         id=str(row["id"]),
         name=row["name"],
@@ -403,7 +460,7 @@ def location_type_from_row(row: dict) -> LocationTypePublic:
     )
 
 
-def location_from_row(row: dict) -> LocationPublic:
+def location_from_row(row: Mapping[str, Any]) -> LocationPublic:
     return LocationPublic(
         id=str(row["id"]),
         parent_id=str(row["parent_id"]) if row["parent_id"] else None,
@@ -413,20 +470,19 @@ def location_from_row(row: dict) -> LocationPublic:
     )
 
 
-def get_user_by_identifier(identifier: str) -> dict | None:
+def get_user_by_identifier(identifier: str) -> Mapping[str, Any] | None:
     normalized_identifier = identifier.strip().lower()
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id, username, email, person_id, password_hash, created_at
-                FROM users
-                WHERE lower(username) = %s OR lower(email) = %s
-                """,
-                (normalized_identifier, normalized_identifier),
-            )
-            return cursor.fetchone()
+    with get_session() as session:
+        return fetch_one(
+            session,
+            """
+            SELECT id, username, email, person_id, password_hash, created_at
+            FROM users
+            WHERE lower(username) = %s OR lower(email) = %s
+            """,
+            (normalized_identifier, normalized_identifier),
+        )
 
 
 def create_access_token(user: UserPublic) -> str:
@@ -473,35 +529,34 @@ def decode_token(token: str) -> dict:
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> UserPublic:
     payload = decode_token(token)
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT EXISTS(
-                    SELECT 1 FROM revoked_tokens
-                    WHERE jti = %s AND expires_at > now()
-                ) AS revoked
-                """,
-                (payload["jti"],),
-            )
-            revoked_token = cursor.fetchone()
+    with get_session() as session:
+        revoked_token = fetch_one(
+            session,
+            """
+            SELECT EXISTS(
+                SELECT 1 FROM revoked_tokens
+                WHERE jti = %s AND expires_at > now()
+            ) AS revoked
+            """,
+            (payload["jti"],),
+        )
 
-            if revoked_token and revoked_token["revoked"]:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Token has been signed out.",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-
-            cursor.execute(
-                """
-                SELECT id, username, email, person_id, created_at
-                FROM users
-                WHERE id = %s
-                """,
-                (payload["sub"],),
+        if revoked_token and revoked_token["revoked"]:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been signed out.",
+                headers={"WWW-Authenticate": "Bearer"},
             )
-            user = cursor.fetchone()
+
+        user = fetch_one(
+            session,
+            """
+            SELECT id, username, email, person_id, created_at
+            FROM users
+            WHERE id = %s
+            """,
+            (payload["sub"],),
+        )
 
     if not user:
         raise HTTPException(
@@ -523,10 +578,8 @@ def health_check():
     if not DATABASE_URL:
         return {"status": "ok", "database": "not configured", "version": APP_VERSION}
 
-    with psycopg.connect(DATABASE_URL, connect_timeout=3) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
-            cursor.fetchone()
+    with get_session() as session:
+        execute_sql(session, "SELECT 1")
 
     return {"status": "ok", "database": "ok", "version": APP_VERSION}
 
@@ -536,38 +589,36 @@ def sign_up(user: UserCreate):
     email = normalize_email(user.email)
     username = user.username.strip()
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO users (id, username, email, password_hash, person_id)
-                    VALUES (%s, %s, %s, %s, %s)
-                    RETURNING id, username, email, person_id, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        username,
-                        email,
-                        password_hash.hash(user.password),
-                        user.person_id,
-                    ),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="A user with that username or email already exists.",
-                ) from exc
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Person does not exist.",
-                ) from exc
+    with get_session() as session:
+        created_user = None
+        created_user_row = None
+        try:
+            created_user_row = fetch_one(
+                session,
+                """
+                INSERT INTO users (id, username, email, password_hash, person_id)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, username, email, person_id, created_at
+                """,
+                (
+                    generate_ulid(),
+                    username,
+                    email,
+                    password_hash.hash(user.password),
+                    user.person_id,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="A user with that username or email already exists.",
+                foreign_key_message="Person does not exist.",
+            )
 
-            created_user = user_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_user_row is not None
+        created_user = user_from_row(created_user_row)
 
     return {"access_token": create_access_token(created_user), "user": created_user}
 
@@ -595,17 +646,17 @@ def sign_out(
     payload = decode_token(token)
     expires_at = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO revoked_tokens (jti, user_id, expires_at)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (jti) DO NOTHING
-                """,
-                (payload["jti"], current_user.id, expires_at),
-            )
-        connection.commit()
+    with get_session() as session:
+        execute_sql(
+            session,
+            """
+            INSERT INTO revoked_tokens (jti, user_id, expires_at)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (jti) DO NOTHING
+            """,
+            (payload["jti"], current_user.id, expires_at),
+        )
+        session.commit()
 
     return {"status": "signed out"}
 
@@ -617,30 +668,31 @@ def read_current_user(current_user: Annotated[UserPublic, Depends(get_current_us
 
 @app.get("/users", response_model=list[UserPublic])
 def list_users(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT id, username, email, person_id, created_at
-                FROM users
-                ORDER BY created_at DESC
-                """
-            )
-            return [user_from_row(row) for row in cursor.fetchall()]
+    with get_session() as session:
+        return [user_from_row(row) for row in fetch_all(
+            session,
+            """
+            SELECT id, username, email, person_id, created_at
+            FROM users
+            ORDER BY created_at DESC
+            """
+        )]
 
 
 @app.get("/asset-models", response_model=list[AssetModelPublic])
 def list_asset_models(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            asset_model_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, name, tracking_type, created_at
                 FROM asset_models
                 ORDER BY name ASC
                 """
             )
-            return [asset_model_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/asset-models", response_model=AssetModelPublic, status_code=status.HTTP_201_CREATED)
@@ -648,42 +700,47 @@ def create_asset_model(
     asset_model: AssetModelCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO asset_models (id, name, tracking_type)
-                    VALUES (%s, %s, %s)
-                    RETURNING id, name, tracking_type, created_at
-                    """,
-                    (generate_ulid(), asset_model.name.strip(), asset_model.tracking_type),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="An asset model with that name already exists.",
-                ) from exc
+    with get_session() as session:
+        created_asset_model = None
+        created_asset_model_row = None
+        try:
+            created_asset_model_row = fetch_one(
+                session,
+                """
+                INSERT INTO asset_models (id, name, tracking_type)
+                VALUES (%s, %s, %s)
+                RETURNING id, name, tracking_type, created_at
+                """,
+                (generate_ulid(), asset_model.name.strip(), asset_model.tracking_type),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="An asset model with that name already exists.",
+            )
 
-            created_asset_model = asset_model_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_asset_model_row is not None
+        created_asset_model = asset_model_from_row(created_asset_model_row)
 
     return created_asset_model
 
 
 @app.get("/assets", response_model=list[AssetPublic])
 def list_assets(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            asset_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, model_id, name, serial_number, quantity, created_at
                 FROM assets
                 ORDER BY created_at DESC
                 """
             )
-            return [asset_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/assets", response_model=AssetPublic, status_code=status.HTTP_201_CREATED)
@@ -691,83 +748,82 @@ def create_asset(
     asset: AssetCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT tracking_type
-                FROM asset_models
-                WHERE id = %s
-                """,
-                (asset.model_id,),
+    with get_session() as session:
+        asset_model = fetch_one(
+            session,
+            """
+            SELECT tracking_type
+            FROM asset_models
+            WHERE id = %s
+            """,
+            (asset.model_id,),
+        )
+
+        if not asset_model:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Asset model does not exist.",
             )
-            asset_model = cursor.fetchone()
 
-            if not asset_model:
+        serial_number = asset.serial_number.strip() if asset.serial_number else None
+        quantity = asset.quantity
+
+        if asset_model["tracking_type"] == "serialized":
+            if not serial_number:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Asset model does not exist.",
+                    detail="Serialized assets require a serial number.",
                 )
+            quantity = 1
+        else:
+            serial_number = None
 
-            serial_number = asset.serial_number.strip() if asset.serial_number else None
-            quantity = asset.quantity
+        created_asset_row = None
+        try:
+            created_asset_row = fetch_one(
+                session,
+                """
+                INSERT INTO assets (id, model_id, name, serial_number, quantity)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, model_id, name, serial_number, quantity, created_at
+                """,
+                (
+                    generate_ulid(),
+                    asset.model_id,
+                    asset.name.strip(),
+                    serial_number,
+                    quantity,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="An asset with that serial number already exists.",
+                foreign_key_message="Asset model does not exist.",
+            )
 
-            if asset_model["tracking_type"] == "serialized":
-                if not serial_number:
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail="Serialized assets require a serial number.",
-                    )
-                quantity = 1
-            else:
-                serial_number = None
-
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO assets (id, model_id, name, serial_number, quantity)
-                    VALUES (%s, %s, %s, %s, %s)
-                    RETURNING id, model_id, name, serial_number, quantity, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        asset.model_id,
-                        asset.name.strip(),
-                        serial_number,
-                        quantity,
-                    ),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="An asset with that serial number already exists.",
-                ) from exc
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Asset model does not exist.",
-                ) from exc
-
-            created_asset = asset_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_asset_row is not None
+        created_asset = asset_from_row(created_asset_row)
 
     return created_asset
 
 
 @app.get("/asset-assignments", response_model=list[AssetAssignmentPublic])
 def list_asset_assignments(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            asset_assignment_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, asset_id, person_id, location_id, start_date, end_date, created_at
                 FROM asset_assignments
                 ORDER BY start_date DESC, created_at DESC
                 """
             )
-            return [asset_assignment_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post(
@@ -791,57 +847,56 @@ def create_asset_assignment(
             detail="End date must be on or after start date.",
         )
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO asset_assignments (
-                        id, asset_id, person_id, location_id, start_date, end_date
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    RETURNING id, asset_id, person_id, location_id, start_date, end_date, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        assignment.asset_id,
-                        assignment.person_id,
-                        assignment.location_id,
-                        assignment.start_date,
-                        assignment.end_date,
-                    ),
+    with get_session() as session:
+        created_assignment_row = None
+        try:
+            created_assignment_row = fetch_one(
+                session,
+                """
+                INSERT INTO asset_assignments (
+                    id, asset_id, person_id, location_id, start_date, end_date
                 )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Asset, person, or location does not exist.",
-                ) from exc
-            except psycopg.errors.CheckViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Assignment requires one owner and a valid date range.",
-                ) from exc
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, asset_id, person_id, location_id, start_date, end_date, created_at
+                """,
+                (
+                    generate_ulid(),
+                    assignment.asset_id,
+                    assignment.person_id,
+                    assignment.location_id,
+                    assignment.start_date,
+                    assignment.end_date,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Asset, person, or location does not exist.",
+                check_message="Assignment requires one owner and a valid date range.",
+            )
 
-            created_assignment = asset_assignment_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_assignment_row is not None
+        created_assignment = asset_assignment_from_row(created_assignment_row)
 
     return created_assignment
 
 
 @app.get("/asset-transactions", response_model=list[AssetTransactionPublic])
 def list_asset_transactions(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            asset_transaction_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, asset_id, transaction_type, person_id, location_id, occurred_at, notes, created_at
                 FROM asset_transactions
                 ORDER BY occurred_at DESC, created_at DESC
                 """
             )
-            return [asset_transaction_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post(
@@ -874,59 +929,58 @@ def create_asset_transaction(
 
     occurred_at = transaction.occurred_at or datetime.now(timezone.utc)
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO asset_transactions (
-                        id, asset_id, transaction_type, person_id, location_id, occurred_at, notes
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, asset_id, transaction_type, person_id, location_id,
-                        occurred_at, notes, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        transaction.asset_id,
-                        transaction.transaction_type,
-                        transaction.person_id,
-                        transaction.location_id,
-                        occurred_at,
-                        transaction.notes.strip() if transaction.notes else None,
-                    ),
+    with get_session() as session:
+        created_transaction_row = None
+        try:
+            created_transaction_row = fetch_one(
+                session,
+                """
+                INSERT INTO asset_transactions (
+                    id, asset_id, transaction_type, person_id, location_id, occurred_at, notes
                 )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Asset, person, or location does not exist.",
-                ) from exc
-            except psycopg.errors.CheckViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Transaction type is not supported.",
-                ) from exc
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, asset_id, transaction_type, person_id, location_id,
+                    occurred_at, notes, created_at
+                """,
+                (
+                    generate_ulid(),
+                    transaction.asset_id,
+                    transaction.transaction_type,
+                    transaction.person_id,
+                    transaction.location_id,
+                    occurred_at,
+                    transaction.notes.strip() if transaction.notes else None,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Asset, person, or location does not exist.",
+                check_message="Transaction type is not supported.",
+            )
 
-            created_transaction = asset_transaction_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_transaction_row is not None
+        created_transaction = asset_transaction_from_row(created_transaction_row)
 
     return created_transaction
 
 
 @app.get("/persons", response_model=list[PersonPublic])
 def list_persons(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            person_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, current_identity_id
                 FROM persons
                 ORDER BY created_at DESC
                 """
             )
-            return [person_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/persons", response_model=PersonPublic, status_code=status.HTTP_201_CREATED)
@@ -934,42 +988,46 @@ def create_person(
     person: PersonCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO persons (id, current_identity_id)
-                    VALUES (%s, %s)
-                    RETURNING id, current_identity_id
-                    """,
-                    (generate_ulid(), person.current_identity_id),
-                )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Current identity does not exist.",
-                ) from exc
+    with get_session() as session:
+        created_person_row = None
+        try:
+            created_person_row = fetch_one(
+                session,
+                """
+                INSERT INTO persons (id, current_identity_id)
+                VALUES (%s, %s)
+                RETURNING id, current_identity_id
+                """,
+                (generate_ulid(), person.current_identity_id),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Current identity does not exist.",
+            )
 
-            created_person = person_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_person_row is not None
+        created_person = person_from_row(created_person_row)
 
     return created_person
 
 
 @app.get("/identities", response_model=list[IdentityPublic])
 def list_identities(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            identity_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, person_id, last_name, first_name, middle_name
                 FROM identities
                 ORDER BY created_at DESC
                 """
             )
-            return [identity_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/identities", response_model=IdentityPublic, status_code=status.HTTP_201_CREATED)
@@ -979,32 +1037,26 @@ def create_identity(
 ):
     identity_id = generate_ulid()
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO identities (id, person_id, last_name, first_name, middle_name)
-                    VALUES (%s, %s, %s, %s, %s)
-                    RETURNING id, person_id, last_name, first_name, middle_name
-                    """,
-                    (
-                        identity_id,
-                        identity.person_id,
-                        identity.last_name.strip(),
-                        identity.first_name.strip(),
-                        identity.middle_name.strip() if identity.middle_name else None,
-                    ),
-                )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Person does not exist.",
-                ) from exc
-
-            created_identity = identity_from_row(cursor.fetchone())
-            cursor.execute(
+    with get_session() as session:
+        created_identity_row = None
+        try:
+            created_identity_row = fetch_one(
+                session,
+                """
+                INSERT INTO identities (id, person_id, last_name, first_name, middle_name)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, person_id, last_name, first_name, middle_name
+                """,
+                (
+                    identity_id,
+                    identity.person_id,
+                    identity.last_name.strip(),
+                    identity.first_name.strip(),
+                    identity.middle_name.strip() if identity.middle_name else None,
+                ),
+            )
+            execute_sql(
+                session,
                 """
                 UPDATE persons
                 SET current_identity_id = %s, updated_at = now()
@@ -1012,23 +1064,34 @@ def create_identity(
                 """,
                 (identity_id, identity.person_id),
             )
-        connection.commit()
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Person does not exist.",
+            )
+
+        assert created_identity_row is not None
+        created_identity = identity_from_row(created_identity_row)
 
     return created_identity
 
 
 @app.get("/schools", response_model=list[SchoolPublic])
 def list_schools(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            school_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, name, created_at
                 FROM schools
                 ORDER BY name ASC
                 """
             )
-            return [school_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/schools", response_model=SchoolPublic, status_code=status.HTTP_201_CREATED)
@@ -1036,42 +1099,46 @@ def create_school(
     school: SchoolCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO schools (id, name)
-                    VALUES (%s, %s)
-                    RETURNING id, name, created_at
-                    """,
-                    (generate_ulid(), school.name.strip()),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="A school with that name already exists.",
-                ) from exc
+    with get_session() as session:
+        created_school_row = None
+        try:
+            created_school_row = fetch_one(
+                session,
+                """
+                INSERT INTO schools (id, name)
+                VALUES (%s, %s)
+                RETURNING id, name, created_at
+                """,
+                (generate_ulid(), school.name.strip()),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="A school with that name already exists.",
+            )
 
-            created_school = school_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_school_row is not None
+        created_school = school_from_row(created_school_row)
 
     return created_school
 
 
 @app.get("/school-years", response_model=list[SchoolYearPublic])
 def list_school_years(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            school_year_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, name, start_date, end_date, created_at
                 FROM school_years
                 ORDER BY start_date DESC, name ASC
                 """
             )
-            return [school_year_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/school-years", response_model=SchoolYearPublic, status_code=status.HTTP_201_CREATED)
@@ -1085,53 +1152,52 @@ def create_school_year(
             detail="End date must be on or after start date.",
         )
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO school_years (id, name, start_date, end_date)
-                    VALUES (%s, %s, %s, %s)
-                    RETURNING id, name, start_date, end_date, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        school_year.name.strip(),
-                        school_year.start,
-                        school_year.end,
-                    ),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="A school year with that name already exists.",
-                ) from exc
-            except psycopg.errors.CheckViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="End date must be on or after start date.",
-                ) from exc
+    with get_session() as session:
+        created_school_year_row = None
+        try:
+            created_school_year_row = fetch_one(
+                session,
+                """
+                INSERT INTO school_years (id, name, start_date, end_date)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, name, start_date, end_date, created_at
+                """,
+                (
+                    generate_ulid(),
+                    school_year.name.strip(),
+                    school_year.start,
+                    school_year.end,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="A school year with that name already exists.",
+                check_message="End date must be on or after start date.",
+            )
 
-            created_school_year = school_year_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_school_year_row is not None
+        created_school_year = school_year_from_row(created_school_year_row)
 
     return created_school_year
 
 
 @app.get("/school-calendars", response_model=list[SchoolCalendarPublic])
 def list_school_calendars(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            school_calendar_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, school_id, calendar_id, name, created_at
                 FROM school_calendars
                 ORDER BY name ASC
                 """
             )
-            return [school_calendar_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post(
@@ -1143,47 +1209,51 @@ def create_school_calendar(
     school_calendar: SchoolCalendarCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO school_calendars (id, school_id, calendar_id, name)
-                    VALUES (%s, %s, %s, %s)
-                    RETURNING id, school_id, calendar_id, name, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        school_calendar.school_id,
-                        school_calendar.calendar_id,
-                        school_calendar.name.strip(),
-                    ),
-                )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="School or school year does not exist.",
-                ) from exc
+    with get_session() as session:
+        created_school_calendar_row = None
+        try:
+            created_school_calendar_row = fetch_one(
+                session,
+                """
+                INSERT INTO school_calendars (id, school_id, calendar_id, name)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, school_id, calendar_id, name, created_at
+                """,
+                (
+                    generate_ulid(),
+                    school_calendar.school_id,
+                    school_calendar.calendar_id,
+                    school_calendar.name.strip(),
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="School or school year does not exist.",
+            )
 
-            created_school_calendar = school_calendar_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_school_calendar_row is not None
+        created_school_calendar = school_calendar_from_row(created_school_calendar_row)
 
     return created_school_calendar
 
 
 @app.get("/school-enrollments", response_model=list[SchoolEnrollmentPublic])
 def list_school_enrollments(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            school_enrollment_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, person_id, calendar_id, created_at
                 FROM school_enrollments
                 ORDER BY created_at DESC
                 """
             )
-            return [school_enrollment_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post(
@@ -1195,46 +1265,50 @@ def create_school_enrollment(
     school_enrollment: SchoolEnrollmentCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO school_enrollments (id, person_id, calendar_id)
-                    VALUES (%s, %s, %s)
-                    RETURNING id, person_id, calendar_id, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        school_enrollment.person_id,
-                        school_enrollment.calendar_id,
-                    ),
-                )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Person or school calendar does not exist.",
-                ) from exc
+    with get_session() as session:
+        created_school_enrollment_row = None
+        try:
+            created_school_enrollment_row = fetch_one(
+                session,
+                """
+                INSERT INTO school_enrollments (id, person_id, calendar_id)
+                VALUES (%s, %s, %s)
+                RETURNING id, person_id, calendar_id, created_at
+                """,
+                (
+                    generate_ulid(),
+                    school_enrollment.person_id,
+                    school_enrollment.calendar_id,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Person or school calendar does not exist.",
+            )
 
-            created_school_enrollment = school_enrollment_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_school_enrollment_row is not None
+        created_school_enrollment = school_enrollment_from_row(created_school_enrollment_row)
 
     return created_school_enrollment
 
 
 @app.get("/location-types", response_model=list[LocationTypePublic])
 def list_location_types(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            location_type_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, name, created_at
                 FROM location_types
                 ORDER BY name ASC
                 """
             )
-            return [location_type_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post(
@@ -1246,42 +1320,46 @@ def create_location_type(
     location_type: LocationTypeCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO location_types (id, name)
-                    VALUES (%s, %s)
-                    RETURNING id, name, created_at
-                    """,
-                    (generate_ulid(), location_type.name.strip()),
-                )
-            except psycopg.errors.UniqueViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="A location type with that name already exists.",
-                ) from exc
+    with get_session() as session:
+        created_location_type_row = None
+        try:
+            created_location_type_row = fetch_one(
+                session,
+                """
+                INSERT INTO location_types (id, name)
+                VALUES (%s, %s)
+                RETURNING id, name, created_at
+                """,
+                (generate_ulid(), location_type.name.strip()),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="A location type with that name already exists.",
+            )
 
-            created_location_type = location_type_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_location_type_row is not None
+        created_location_type = location_type_from_row(created_location_type_row)
 
     return created_location_type
 
 
 @app.get("/locations", response_model=list[LocationPublic])
 def list_locations(current_user: Annotated[UserPublic, Depends(get_current_user)]):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
+    with get_session() as session:
+        return [
+            location_from_row(row)
+            for row in fetch_all(
+                session,
                 """
                 SELECT id, parent_id, name, type_id, created_at
                 FROM locations
                 ORDER BY name ASC
                 """
             )
-            return [location_from_row(row) for row in cursor.fetchall()]
+        ]
 
 
 @app.post("/locations", response_model=LocationPublic, status_code=status.HTTP_201_CREATED)
@@ -1289,30 +1367,32 @@ def create_location(
     location: LocationCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """
-                    INSERT INTO locations (id, parent_id, name, type_id)
-                    VALUES (%s, %s, %s, %s)
-                    RETURNING id, parent_id, name, type_id, created_at
-                    """,
-                    (
-                        generate_ulid(),
-                        location.parent_id,
-                        location.name.strip(),
-                        location.type_id,
-                    ),
-                )
-            except psycopg.errors.ForeignKeyViolation as exc:
-                connection.rollback()
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Parent location or location type does not exist.",
-                ) from exc
+    with get_session() as session:
+        created_location_row = None
+        try:
+            created_location_row = fetch_one(
+                session,
+                """
+                INSERT INTO locations (id, parent_id, name, type_id)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, parent_id, name, type_id, created_at
+                """,
+                (
+                    generate_ulid(),
+                    location.parent_id,
+                    location.name.strip(),
+                    location.type_id,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Parent location or location type does not exist.",
+            )
 
-            created_location = location_from_row(cursor.fetchone())
-        connection.commit()
+        assert created_location_row is not None
+        created_location = location_from_row(created_location_row)
 
     return created_location

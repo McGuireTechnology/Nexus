@@ -4,24 +4,27 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const versionPath = path.resolve(__dirname, '../../VERSIONS')
+const versionPath = path.resolve(__dirname, '../../VERSION')
 const appVersion = fs.existsSync(versionPath)
   ? fs.readFileSync(versionPath, 'utf8').trim()
   : process.env.APP_VERSION || '0.0.0'
 
 export default defineConfig({
-  title: 'Nexus Docs',
-  description: 'Documentation for Nexus by McGuire Technology.',
+  title: 'Nexus',
+  description: 'Nexus by McGuire Technology: operations intelligence for assets, locations, and people.',
   themeConfig: {
     footer: {
-      message: appVersion,
+      message: 'Nexus by McGuire Technology',
+      copyright: `Version ${appVersion}`,
     },
     nav: [
-      { text: 'Guide', link: '/guide/getting-started' },
-      { text: 'Projects', link: '/projects/backend' },
+      { text: 'Product', link: '/' },
+      { text: 'Getting Started', link: '/guide/getting-started' },
+      { text: 'Modules', link: '/projects/backend' },
       { text: 'Changelog', link: '/changelog/' },
+      { text: 'Security', link: '/backlog/security' },
       { text: appVersion, link: '/changelog/' },
-      { text: 'Sign in', link: 'http://app.localhost/signin' }
+      { text: 'Sign in to Nexus', link: 'http://app.localhost/signin' }
     ],
     sidebar: [
       {
@@ -47,6 +50,7 @@ export default defineConfig({
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.6.6', link: '/changelog/26.6.6' },
           { text: '26.6.5', link: '/changelog/26.6.5' },
           { text: '26.6.4', link: '/changelog/26.6.4' },
           { text: '26.6.3', link: '/changelog/26.6.3' },

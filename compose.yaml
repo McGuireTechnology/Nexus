@@ -25,6 +25,16 @@ services:
     build:
       context: .
       dockerfile: docs/Dockerfile
+    develop:
+      watch:
+        - action: rebuild
+          path: ./docs
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./VERSION
     labels:
       - traefik.enable=true
       - traefik.http.routers.docs.rule=Host(`${DOCS_HOST:-docs.localhost}`)
@@ -40,6 +50,16 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://api.localhost}
         VITE_DOCS_URL: ${VITE_DOCS_URL:-http://docs.localhost}
+    develop:
+      watch:
+        - action: rebuild
+          path: ./frontend
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./VERSION
     labels:
       - traefik.enable=true
       - traefik.http.routers.frontend.rule=Host(`${FRONTEND_HOST:-app.localhost}`)
@@ -52,6 +72,18 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend
+        - action: rebuild
+          path: ./alembic
+        - action: rebuild
+          path: ./alembic.ini
+        - action: rebuild
+          path: ./requirements.txt
+        - action: rebuild
+          path: ./VERSION
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://nexus:nexus_dev_password@postgres:5432/nexus}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-in-production}

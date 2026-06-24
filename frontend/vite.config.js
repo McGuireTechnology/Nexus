@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const versionPath = path.resolve(__dirname, '../VERSIONS')
+const versionPath = path.resolve(__dirname, '../VERSION')
 const appVersion = fs.existsSync(versionPath)
   ? fs.readFileSync(versionPath, 'utf8').trim()
   : process.env.APP_VERSION || '0.0.0'
