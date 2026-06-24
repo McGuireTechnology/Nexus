@@ -35,7 +35,7 @@ API polish and consistency. Polish API request and response contracts for new Ne
 
 ### Expired token session-state handling
 
-![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
 ![Urgency](https://img.shields.io/badge/Urgency-High-orange)
 ![Impact](https://img.shields.io/badge/Impact-High-red)
 ![Created](https://img.shields.io/badge/Created-2026--06--24-4b5563)

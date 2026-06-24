@@ -42,13 +42,9 @@ import {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://api.localhost'
 const DOCS_URL = import.meta.env.VITE_DOCS_URL || 'http://127.0.0.1:5173/'
 const APP_VERSION = __APP_VERSION__
-const TOKEN_STORAGE_KEY = 'nexus_token'
-const LEGACY_TOKEN_STORAGE_KEY = 'assets_token'
-const storedToken =
-  localStorage.getItem(TOKEN_STORAGE_KEY) || localStorage.getItem(LEGACY_TOKEN_STORAGE_KEY)
 
 const authMode = ref('signin')
-const token = ref(storedToken || '')
+const token = ref('')
 const currentUser = ref(null)
 const users = ref([])
 const assets = ref([])
@@ -147,7 +143,7 @@ const schoolEnrollmentForm = reactive({
   calendarId: '',
 })
 
-const isAuthenticated = computed(() => Boolean(token.value && currentUser.value))
+const isAuthenticated = computed(() => Boolean(currentUser.value))
 const messageTone = computed(() => {
   if (!message.value) return 'info'
 
@@ -235,7 +231,7 @@ function openDocs() {
 function redirectFromRoot() {
   if (currentPath.value !== '/') return
 
-  if (token.value) {
+  if (currentUser.value) {
     replacePath('/dashboard')
     return
   }
@@ -247,10 +243,42 @@ function setMessage(value) {
   message.value = value
 }
 
-function authHeaders() {
-  return {
-    Authorization: `Bearer ${token.value}`,
+function clearSessionState() {
+  token.value = ''
+  currentUser.value = null
+  users.value = []
+  assets.value = []
+  assetModels.value = []
+  assetAssignments.value = []
+  assetTransactions.value = []
+  persons.value = []
+  identities.value = []
+  schools.value = []
+  schoolYears.value = []
+  schoolCalendars.value = []
+  schoolEnrollments.value = []
+  locationTypes.value = []
+  locations.value = []
+}
+
+function handleAuthFailure(detail, { suppressMessage = false } = {}) {
+  clearSessionState()
+
+  if (!suppressMessage) {
+    if (/expired|invalid|signed out|unauthorized|not authenticated/i.test(detail || '')) {
+      setMessage('Session expired. Please sign in again.')
+    } else {
+      setMessage(detail || 'Session expired. Please sign in again.')
+    }
   }
+
+  if (protectedRouteActive.value) {
+    replacePath('/signin')
+  }
+}
+
+function authHeaders() {
+  return {}
 }
 
 function assetModelName(modelId) {
@@ -324,11 +352,20 @@ async function readResponse(response) {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, options)
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    credentials: 'include',
+    ...options,
+  })
   const data = await readResponse(response)
 
   if (!response.ok) {
     const detail = formatErrorDetail(data.detail)
+
+    if (response.status === 401 && path !== '/auth/token' && path !== '/auth/signup') {
+      handleAuthFailure(detail, {
+        suppressMessage: path === '/auth/me' && detail === 'Not authenticated.',
+      })
+    }
 
     throw new Error(detail || 'Request failed')
   }
@@ -337,27 +374,15 @@ async function request(path, options = {}) {
 }
 
 function storeSession(data) {
-  token.value = data.access_token
+  token.value = 'session'
   currentUser.value = data.user
-  localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token)
-  localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
   replacePath('/dashboard')
 }
 
 async function loadCurrentUser() {
-  if (!token.value) {
-    if (protectedRouteActive.value) {
-      replacePath('/signin')
-    }
-
-    hasCheckedSession.value = true
-    return
-  }
-
   try {
-    currentUser.value = await request('/auth/me', {
-      headers: authHeaders(),
-    })
+    currentUser.value = await request('/auth/me')
+    token.value = 'session'
     await loadUsers()
     await loadAssetModels()
     await loadAssets()
@@ -376,14 +401,8 @@ async function loadCurrentUser() {
       replacePath('/dashboard')
     }
   } catch (error) {
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
-    localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
-    token.value = ''
-    currentUser.value = null
-    setMessage(error.message)
-
-    if (protectedRouteActive.value) {
-      replacePath('/signin')
+    if (error.message !== 'Not authenticated.') {
+      setMessage(error.message)
     }
   } finally {
     hasCheckedSession.value = true
@@ -391,7 +410,7 @@ async function loadCurrentUser() {
 }
 
 async function loadUsers() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   users.value = await request('/users', {
     headers: authHeaders(),
@@ -399,7 +418,7 @@ async function loadUsers() {
 }
 
 async function loadAssets() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   assets.value = await request('/assets', {
     headers: authHeaders(),
@@ -415,7 +434,7 @@ async function loadAssets() {
 }
 
 async function loadAssetModels() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   assetModels.value = await request('/asset-models', {
     headers: authHeaders(),
@@ -427,7 +446,7 @@ async function loadAssetModels() {
 }
 
 async function loadPersons() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   persons.value = await request('/persons', {
     headers: authHeaders(),
@@ -451,7 +470,7 @@ async function loadPersons() {
 }
 
 async function loadIdentities() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   identities.value = await request('/identities', {
     headers: authHeaders(),
@@ -459,7 +478,7 @@ async function loadIdentities() {
 }
 
 async function loadSchools() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   schools.value = await request('/schools', {
     headers: authHeaders(),
@@ -471,7 +490,7 @@ async function loadSchools() {
 }
 
 async function loadSchoolYears() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   schoolYears.value = await request('/school-years', {
     headers: authHeaders(),
@@ -483,7 +502,7 @@ async function loadSchoolYears() {
 }
 
 async function loadSchoolCalendars() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   schoolCalendars.value = await request('/school-calendars', {
     headers: authHeaders(),
@@ -495,7 +514,7 @@ async function loadSchoolCalendars() {
 }
 
 async function loadSchoolEnrollments() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   schoolEnrollments.value = await request('/school-enrollments', {
     headers: authHeaders(),
@@ -503,7 +522,7 @@ async function loadSchoolEnrollments() {
 }
 
 async function loadLocationTypes() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   locationTypes.value = await request('/location-types', {
     headers: authHeaders(),
@@ -515,7 +534,7 @@ async function loadLocationTypes() {
 }
 
 async function loadLocations() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   locations.value = await request('/locations', {
     headers: authHeaders(),
@@ -531,7 +550,7 @@ async function loadLocations() {
 }
 
 async function loadAssetAssignments() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   assetAssignments.value = await request('/asset-assignments', {
     headers: authHeaders(),
@@ -539,7 +558,7 @@ async function loadAssetAssignments() {
 }
 
 async function loadAssetTransactions() {
-  if (!token.value) return
+  if (!currentUser.value) return
 
   assetTransactions.value = await request('/asset-transactions', {
     headers: authHeaders(),
@@ -625,30 +644,11 @@ async function signOut() {
   setMessage('')
 
   try {
-    await request('/auth/signout', {
-      method: 'POST',
-      headers: authHeaders(),
-    })
+    await request('/auth/signout', { method: 'POST' })
   } catch (error) {
     setMessage(error.message)
   } finally {
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
-    localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
-    token.value = ''
-    currentUser.value = null
-    users.value = []
-    assets.value = []
-    assetModels.value = []
-    assetAssignments.value = []
-    assetTransactions.value = []
-    persons.value = []
-    identities.value = []
-    schools.value = []
-    schoolYears.value = []
-    schoolCalendars.value = []
-    schoolEnrollments.value = []
-    locationTypes.value = []
-    locations.value = []
+    clearSessionState()
     isLoading.value = false
     redirectToDocs()
   }
@@ -1006,8 +1006,8 @@ function formatDate(value) {
 
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
-  redirectFromRoot()
   await loadCurrentUser()
+  redirectFromRoot()
 })
 
 onUnmounted(() => {

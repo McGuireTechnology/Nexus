@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
@@ -56,9 +56,17 @@ APP_VERSION = read_app_version()
 JWT_SECRET_KEY = require_jwt_secret_key()
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+AUTH_COOKIE_NAME = os.getenv("AUTH_COOKIE_NAME", "nexus_access_token")
+AUTH_COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "false").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+AUTH_COOKIE_SAMESITE = os.getenv("AUTH_COOKIE_SAMESITE", "lax")
 
 password_hash = PasswordHash((Argon2Hasher(),))
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
 
 app = FastAPI(
     title="Nexus API",
@@ -548,7 +556,51 @@ def decode_token(token: str) -> dict:
     return payload
 
 
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> UserPublic:
+def set_auth_cookie(response: Response, access_token: str):
+    response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=access_token,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=AUTH_COOKIE_SECURE,
+        samesite=AUTH_COOKIE_SAMESITE,
+        path="/",
+    )
+
+
+def clear_auth_cookie(response: Response):
+    response.delete_cookie(
+        key=AUTH_COOKIE_NAME,
+        httponly=True,
+        secure=AUTH_COOKIE_SECURE,
+        samesite=AUTH_COOKIE_SAMESITE,
+        path="/",
+    )
+
+
+def resolve_token(
+    bearer_token: str | None,
+    request: Request,
+) -> str:
+    token = (bearer_token or request.cookies.get(AUTH_COOKIE_NAME, "")).strip()
+    if token.lower().startswith("bearer "):
+        token = token.split(" ", 1)[1].strip()
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return token
+
+
+def get_current_user(
+    request: Request,
+    bearer_token: Annotated[str | None, Depends(oauth2_scheme)],
+) -> UserPublic:
+    token = resolve_token(bearer_token, request)
     payload = decode_token(token)
 
     with get_session() as session:
@@ -607,7 +659,7 @@ def health_check():
 
 
 @app.post("/auth/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def sign_up(user: UserCreate):
+def sign_up(user: UserCreate, response: Response):
     email = normalize_email(user.email)
     username = user.username.strip()
 
@@ -642,11 +694,16 @@ def sign_up(user: UserCreate):
         assert created_user_row is not None
         created_user = user_from_row(created_user_row)
 
-    return {"access_token": create_access_token(created_user), "user": created_user}
+    access_token = create_access_token(created_user)
+    set_auth_cookie(response, access_token)
+    return {"access_token": access_token, "user": created_user}
 
 
 @app.post("/auth/token", response_model=TokenResponse)
-def sign_in(form_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
+def sign_in(
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    response: Response,
+):
     user = get_user_by_identifier(form_data.username)
 
     if not user or not password_hash.verify(form_data.password, user["password_hash"]):
@@ -657,14 +714,19 @@ def sign_in(form_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
         )
 
     public_user = user_from_row(user)
-    return {"access_token": create_access_token(public_user), "user": public_user}
+    access_token = create_access_token(public_user)
+    set_auth_cookie(response, access_token)
+    return {"access_token": access_token, "user": public_user}
 
 
 @app.post("/auth/signout", response_model=SignOutResponse)
 def sign_out(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
-    token: Annotated[str, Depends(oauth2_scheme)],
+    request: Request,
+    response: Response,
+    bearer_token: Annotated[str | None, Depends(oauth2_scheme)],
 ):
+    token = resolve_token(bearer_token, request)
     payload = decode_token(token)
     expires_at = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
 
@@ -680,6 +742,7 @@ def sign_out(
         )
         session.commit()
 
+    clear_auth_cookie(response)
     return {"status": "signed out"}
 
 
