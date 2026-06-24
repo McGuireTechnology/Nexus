@@ -30,7 +30,8 @@ export default defineConfig({
       {
         text: 'Guide',
         items: [
-          { text: 'Getting Started', link: '/guide/getting-started' }
+          { text: 'Getting Started', link: '/guide/getting-started' },
+          { text: 'Production Secrets', link: '/guide/production-secrets' }
         ]
       },
       {
@@ -50,6 +51,7 @@ export default defineConfig({
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.6.8', link: '/changelog/26.6.8' },
           { text: '26.6.7', link: '/changelog/26.6.7' },
           { text: '26.6.6', link: '/changelog/26.6.6' },
           { text: '26.6.5', link: '/changelog/26.6.5' },

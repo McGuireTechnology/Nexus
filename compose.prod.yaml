@@ -1,0 +1,25 @@
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - source: postgres_password
+        target: postgres_password
+
+  backend:
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      JWT_SECRET_KEY_FILE: /run/secrets/jwt_secret_key
+    secrets:
+      - source: database_url
+        target: database_url
+      - source: jwt_secret_key
+        target: jwt_secret_key
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_SECRET_FILE:?Set POSTGRES_PASSWORD_SECRET_FILE to a secure file path}
+  database_url:
+    file: ${DATABASE_URL_SECRET_FILE:?Set DATABASE_URL_SECRET_FILE to a secure file path}
+  jwt_secret_key:
+    file: ${JWT_SECRET_KEY_SECRET_FILE:?Set JWT_SECRET_KEY_SECRET_FILE to a secure file path}

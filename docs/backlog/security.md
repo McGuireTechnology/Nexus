@@ -6,7 +6,7 @@ This page contains security-focused backlog items for the Nexus project.
 
 ### Default secrets hardening
 
-![Status](https://img.shields.io/badge/Status-In%20progress-blue)
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
 ![Urgency](https://img.shields.io/badge/Urgency-High-orange)
 ![Impact](https://img.shields.io/badge/Impact-High-red)
 ![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
@@ -15,7 +15,7 @@ Sensitive config hardening. Replace insecure defaults for `POSTGRES_PASSWORD` an
 
 ### Production secret handling
 
-![Status](https://img.shields.io/badge/Status-In%20progress-blue)
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
 ![Urgency](https://img.shields.io/badge/Urgency-High-orange)
 ![Impact](https://img.shields.io/badge/Impact-High-red)
 ![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
@@ -57,4 +57,3 @@ Web app hardening. Add or enforce headers like `Strict-Transport-Security`, `Con
 ![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
 
 Dependency scanning. Perform dependency scanning and vulnerability audits for both backend and frontend packages.
-

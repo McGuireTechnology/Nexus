@@ -29,8 +29,19 @@ def read_app_version() -> str:
     return os.getenv("APP_VERSION", "0.0.0")
 
 
+def read_config_value(name: str) -> str:
+    file_path = os.getenv(f"{name}_FILE", "").strip()
+    if file_path:
+        try:
+            return Path(file_path).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise RuntimeError(f"Unable to read {name} from {name}_FILE path: {file_path}") from exc
+
+    return os.getenv(name, "").strip()
+
+
 def require_jwt_secret_key() -> str:
-    value = os.getenv("JWT_SECRET_KEY", "").strip()
+    value = read_config_value("JWT_SECRET_KEY")
     if not value:
         raise RuntimeError("JWT_SECRET_KEY is required.")
     if value == "change-me-in-production":
@@ -40,7 +51,7 @@ def require_jwt_secret_key() -> str:
     return value
 
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = read_config_value("DATABASE_URL") or None
 APP_VERSION = read_app_version()
 JWT_SECRET_KEY = require_jwt_secret_key()
 JWT_ALGORITHM = "HS256"

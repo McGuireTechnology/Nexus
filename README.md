@@ -40,3 +40,10 @@ openssl rand -base64 48
 ```
 
 1. Put those values into `POSTGRES_PASSWORD` and `JWT_SECRET_KEY` in `.env`, and keep `DATABASE_URL` in sync with the same database password.
+
+## Production Secret Storage
+
+For production, use Docker secret files and the Compose production overlay instead of repo-managed values.
+
+- Guide: `docs/guide/production-secrets.md`
+- Overlay: `compose.prod.yaml`
