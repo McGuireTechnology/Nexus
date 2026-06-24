@@ -2,19 +2,21 @@
 layout: home
 
 hero:
-  name: Assets Docs
+  name: Nexus Docs
   text: Documentation hub
-  tagline: A VitePress site ready for notes, guides, and reference material.
+  tagline: Modular operations documentation for Nexus by McGuire Technology.
   actions:
     - theme: brand
       text: Get Started
       link: /guide/getting-started
 
 features:
-  - title: Guides
-    details: Write practical walkthroughs and setup notes.
-  - title: Reference
-    details: Keep reusable details organized and searchable.
-  - title: Fast
-    details: Built with VitePress for quick local previews and static builds.
+  - title: Assets
+    details: Asset inventory and related operational records.
+  - title: Census
+    details: Person and identity records shared across Nexus modules.
+  - title: Census Edu
+    details: Education-specific census records will live in a dedicated module.
+  - title: Users
+    details: Authentication and account records that can reference Census persons.
 ---

@@ -1,8 +1,8 @@
-# Assets
+# Nexus
 
 by McGuire Technology
 
-IT Asset Management (ITAM) and Configuration Management Database (CMDB).
+Nexus is a modular operations platform by McGuire Technology.
 
 ## Technology Stack and Features
 
@@ -14,3 +14,10 @@ IT Asset Management (ITAM) and Configuration Management Database (CMDB).
 - VitePress Docs
 - Docker Compose Containerization
 - Traefik Reverse Proxy
+
+## Modules
+
+- Assets
+- Census
+- Census Edu
+- Users

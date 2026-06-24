@@ -10,8 +10,8 @@ const appVersion = fs.existsSync(versionPath)
   : process.env.APP_VERSION || '0.0.0'
 
 export default defineConfig({
-  title: 'Assets Docs',
-  description: 'Documentation for assets and related resources.',
+  title: 'Nexus Docs',
+  description: 'Documentation for Nexus by McGuire Technology.',
   themeConfig: {
     footer: {
       message: appVersion,
@@ -38,9 +38,16 @@ export default defineConfig({
         ]
       },
       {
+        text: 'Backlog',
+        items: [
+          { text: 'Overview', link: '/backlog/' }
+        ]
+      },
+      {
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.6.4', link: '/changelog/26.6.4' },
           { text: '26.6.3', link: '/changelog/26.6.3' },
           { text: '26.6.2', link: '/changelog/26.6.2' },
           { text: '26.6.1', link: '/changelog/26.6.1' },
