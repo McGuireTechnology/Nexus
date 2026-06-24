@@ -24,11 +24,25 @@ npm run docs:build
 
 ## Docker
 
-Copy the example environment file if you want to customize hostnames:
+Copy the example environment file:
 
 ```sh
 cp .env.example .env
 ```
+
+Generate secure local secrets and set them in `.env`:
+
+```sh
+openssl rand -base64 24
+openssl rand -base64 48
+```
+
+Use the generated values for:
+
+- `POSTGRES_PASSWORD`
+- `JWT_SECRET_KEY` (minimum 32 chars)
+
+Then make sure `DATABASE_URL` uses the same database password as `POSTGRES_PASSWORD`.
 
 Start the full stack with Traefik:
 

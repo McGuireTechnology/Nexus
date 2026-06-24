@@ -50,6 +50,7 @@ export default defineConfig({
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.6.7', link: '/changelog/26.6.7' },
           { text: '26.6.6', link: '/changelog/26.6.6' },
           { text: '26.6.5', link: '/changelog/26.6.5' },
           { text: '26.6.4', link: '/changelog/26.6.4' },

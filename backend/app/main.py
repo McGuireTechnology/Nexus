@@ -29,9 +29,20 @@ def read_app_version() -> str:
     return os.getenv("APP_VERSION", "0.0.0")
 
 
+def require_jwt_secret_key() -> str:
+    value = os.getenv("JWT_SECRET_KEY", "").strip()
+    if not value:
+        raise RuntimeError("JWT_SECRET_KEY is required.")
+    if value == "change-me-in-production":
+        raise RuntimeError("JWT_SECRET_KEY must not use the insecure placeholder value.")
+    if len(value) < 32:
+        raise RuntimeError("JWT_SECRET_KEY must be at least 32 characters long.")
+    return value
+
+
 DATABASE_URL = os.getenv("DATABASE_URL")
 APP_VERSION = read_app_version()
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
+JWT_SECRET_KEY = require_jwt_secret_key()
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
