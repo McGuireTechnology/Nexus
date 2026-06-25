@@ -14,8 +14,10 @@ import {
   Building2,
   CalendarDays,
   CalendarRange,
-  ChevronsLeft,
-  ChevronsRight,
+  ChevronRight,
+  Pin,
+  PinOff,
+  Plus,
   UserPlus,
   UserRound,
   Users,
@@ -33,6 +35,7 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { DatePicker } from '@/components/ui/date-picker'
 import {
   Table,
   TableBody,
@@ -49,10 +52,15 @@ const APP_VERSION = __APP_VERSION__
 const authMode = ref('signin')
 const token = ref('')
 const currentUser = ref(null)
+const tenants = ref([])
 const users = ref([])
+const userGroups = ref([])
+const userGroupMemberships = ref([])
 const assets = ref([])
 const assetModels = ref([])
+const assetManufacturers = ref([])
 const assetAssignments = ref([])
+const assetTypes = ref([])
 const assetCirculations = ref([])
 const assetRepairs = ref([])
 const persons = ref([])
@@ -70,6 +78,10 @@ const hasCheckedSession = ref(false)
 const menuFilter = ref('')
 const isSidebarCollapsed = ref(false)
 const isMobileViewport = ref(window.matchMedia('(max-width: 720px)').matches)
+const hasFinePointer = ref(window.matchMedia('(hover: hover) and (pointer: fine)').matches)
+const isCompactViewport = ref(window.matchMedia('(max-width: 1080px)').matches)
+const isAddSheetOpen = ref(false)
+const isAddSheetPinned = ref(false)
 const sidebarTooltip = reactive({
   visible: false,
   label: '',
@@ -88,6 +100,10 @@ const signUpForm = reactive({
   password: '',
 })
 
+const tenantForm = reactive({
+  name: '',
+})
+
 const assetForm = reactive({
   modelId: '',
   name: '',
@@ -98,6 +114,18 @@ const assetForm = reactive({
 const assetModelForm = reactive({
   name: '',
   trackingType: 'serialized',
+  assetTypeId: '',
+  manufacturerId: '',
+  endOfSupport: '',
+})
+
+const assetManufacturerForm = reactive({
+  name: '',
+})
+
+const assetTypeForm = reactive({
+  name: '',
+  endOfSupportLabel: '',
 })
 
 const assetAssignmentForm = reactive({
@@ -167,6 +195,15 @@ const schoolEnrollmentForm = reactive({
   calendarId: '',
 })
 
+const userGroupForm = reactive({
+  name: '',
+})
+
+const userGroupMembershipForm = reactive({
+  userId: '',
+  userGroupId: '',
+})
+
 const isAuthenticated = computed(() => Boolean(currentUser.value))
 const normalizedMenuFilter = computed(() => menuFilter.value.trim().toLowerCase())
 const sidebarLabelsHidden = computed(() => isMobileViewport.value || isSidebarCollapsed.value)
@@ -195,7 +232,12 @@ const messageTone = computed(() => {
 })
 const isSignInPage = computed(() => currentPath.value === '/signin')
 const isDashboard = computed(() => currentPath.value === '/dashboard')
+const isTenantsPage = computed(() => currentPath.value === '/tenants')
+const isAssetManufacturersPage = computed(() => currentPath.value === '/asset-manufacturers')
+const isAssetTypesPage = computed(() => currentPath.value === '/asset-types')
 const isUsersPage = computed(() => currentPath.value === '/users')
+const isUserGroupsPage = computed(() => currentPath.value === '/user-groups')
+const isUserGroupMembershipsPage = computed(() => currentPath.value === '/user-group-memberships')
 const isAssetsPage = computed(() => currentPath.value === '/assets')
 const isAssetModelsPage = computed(() => currentPath.value === '/asset-models')
 const isAssetAssignmentsPage = computed(() => currentPath.value === '/asset-assignments')
@@ -218,7 +260,12 @@ const selectedAssetModelIsCountable = computed(
 const protectedRouteActive = computed(
   () =>
     isDashboard.value ||
+    isTenantsPage.value ||
+    isAssetTypesPage.value ||
+    isAssetManufacturersPage.value ||
     isUsersPage.value ||
+    isUserGroupsPage.value ||
+    isUserGroupMembershipsPage.value ||
     isAssetsPage.value ||
     isAssetModelsPage.value ||
     isAssetAssignmentsPage.value ||
@@ -242,20 +289,276 @@ function menuMatches(label) {
   return label.toLowerCase().includes(normalizedMenuFilter.value)
 }
 
-function sectionMatches(labels) {
-  return labels.some((label) => menuMatches(label))
-}
+const showDesktopGroupedMenu = computed(
+  () => !isMobileViewport.value && hasFinePointer.value && !isCompactViewport.value,
+)
+const groupedMenu = computed(() => {
+  const groups = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: LayoutDashboard,
+      direct: {
+        type: 'item',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        active: isDashboard.value,
+        path: '/dashboard',
+      },
+      items: [],
+    },
+    {
+      id: 'tenants',
+      label: 'Tenants',
+      icon: Building2,
+      direct: {
+        type: 'item',
+        label: 'Tenants',
+        icon: Building2,
+        active: isTenantsPage.value,
+        path: '/tenants',
+      },
+      items: [],
+    },
+    {
+      id: 'assets',
+      label: 'Assets',
+      icon: Boxes,
+      items: [
+        { type: 'item', label: 'Assets', icon: Boxes, active: isAssetsPage.value, path: '/assets' },
+        {
+          type: 'item',
+          label: 'Manufacturers',
+          icon: Building2,
+          active: isAssetManufacturersPage.value,
+          path: '/asset-manufacturers',
+        },
+        {
+          type: 'item',
+          label: 'Types',
+          icon: Tags,
+          active: isAssetTypesPage.value,
+          path: '/asset-types',
+        },
+        {
+          type: 'item',
+          label: 'Models',
+          icon: Layers,
+          active: isAssetModelsPage.value,
+          path: '/asset-models',
+        },
+        {
+          type: 'item',
+          label: 'Assignments',
+          icon: ClipboardList,
+          active: isAssetAssignmentsPage.value,
+          path: '/asset-assignments',
+        },
+        {
+          type: 'item',
+          label: 'Circulations',
+          icon: ArrowRightLeft,
+          active: isAssetCirculationsPage.value,
+          path: '/asset-circulations',
+        },
+        {
+          type: 'item',
+          label: 'Repairs',
+          icon: Wrench,
+          active: isAssetRepairsPage.value,
+          path: '/asset-repairs',
+        },
+      ],
+    },
+    {
+      id: 'locations',
+      label: 'Locations',
+      icon: MapPin,
+      items: [
+        {
+          type: 'item',
+          label: 'Locations',
+          icon: MapPin,
+          active: isLocationsPage.value,
+          path: '/locations',
+        },
+        {
+          type: 'item',
+          label: 'Types',
+          icon: Tags,
+          active: isLocationTypesPage.value,
+          path: '/location-types',
+        },
+      ],
+    },
+    {
+      id: 'census',
+      label: 'Census',
+      icon: UserRound,
+      items: [
+        {
+          type: 'item',
+          label: 'People',
+          icon: UserRound,
+          active: isPersonsPage.value,
+          path: '/persons',
+        },
+        {
+          type: 'item',
+          label: 'Identities',
+          icon: IdCard,
+          active: isIdentitiesPage.value,
+          path: '/identities',
+        },
+      ],
+      eduItems: [
+        {
+          type: 'item',
+          label: 'Schools',
+          icon: Building2,
+          active: isSchoolsPage.value,
+          path: '/schools',
+        },
+        {
+          type: 'item',
+          label: 'Years',
+          icon: CalendarRange,
+          active: isSchoolYearsPage.value,
+          path: '/school-years',
+        },
+        {
+          type: 'item',
+          label: 'Calendars',
+          icon: CalendarDays,
+          active: isSchoolCalendarsPage.value,
+          path: '/school-calendars',
+        },
+        {
+          type: 'item',
+          label: 'Enrollments',
+          icon: UserPlus,
+          active: isSchoolEnrollmentsPage.value,
+          path: '/school-enrollments',
+        },
+      ],
+    },
+    {
+      id: 'users',
+      label: 'Users',
+      icon: Users,
+      items: [
+        { type: 'item', label: 'Users', icon: Users, active: isUsersPage.value, path: '/users' },
+        {
+          type: 'item',
+          label: 'Groups',
+          icon: Tags,
+          active: isUserGroupsPage.value,
+          path: '/user-groups',
+        },
+        {
+          type: 'item',
+          label: 'Memberships',
+          icon: ClipboardList,
+          active: isUserGroupMembershipsPage.value,
+          path: '/user-group-memberships',
+        },
+      ],
+    },
+    {
+      id: 'docs',
+      label: 'Docs',
+      icon: BookOpen,
+      direct: { type: 'item', label: 'Docs', icon: BookOpen, active: false, action: 'docs' },
+      items: [],
+    },
+  ]
 
-const showPlatformSection = computed(() => sectionMatches(['Dashboard']))
-const showAssetsSection = computed(() =>
-  sectionMatches(['Assets', 'Models', 'Assignments', 'Circulations', 'Repairs']),
+  return groups
+    .map((group) => {
+      if (group.direct) {
+        const visible = menuMatches(group.label) || menuMatches(group.direct.label)
+
+        return {
+          ...group,
+          items: [],
+          active: group.direct.active,
+          hidden: !visible,
+        }
+      }
+
+      if (group.id !== 'census') {
+        const visibleItems =
+          menuMatches(group.label) || !normalizedMenuFilter.value
+            ? group.items.filter((item) => item.type === 'item')
+            : group.items.filter((item) => item.type === 'item' && menuMatches(item.label))
+
+        return {
+          ...group,
+          items: visibleItems,
+          active: visibleItems.some((item) => item.active),
+        }
+      }
+
+      const baseItems =
+        menuMatches(group.label) || !normalizedMenuFilter.value
+          ? group.items
+          : group.items.filter((item) => menuMatches(item.label))
+      const eduItems =
+        menuMatches('Census EDU') || menuMatches(group.label) || !normalizedMenuFilter.value
+          ? group.eduItems
+          : group.eduItems.filter((item) => menuMatches(item.label))
+
+      const combinedItems = [...baseItems]
+
+      if (eduItems.length > 0) {
+        combinedItems.push({ type: 'header', label: 'Census EDU' })
+        combinedItems.push(...eduItems)
+      }
+
+      return {
+        ...group,
+        items: combinedItems,
+        active: [...baseItems, ...eduItems].some((item) => item.active),
+        hidden: combinedItems.length === 0,
+      }
+    })
+    .filter((group) => !group.hidden)
+})
+const flatMenuItems = computed(() =>
+  groupedMenu.value.flatMap((group) => {
+    if (group.direct) {
+      return [{ ...group.direct, group: group.label }]
+    }
+
+    return group.items
+      .filter((item) => item.type === 'item')
+      .map((item) => ({ ...item, group: group.label }))
+  }),
 )
-const showLocationsSection = computed(() => sectionMatches(['Locations', 'Types']))
-const showCensusSection = computed(() => sectionMatches(['Persons', 'Identities']))
-const showCensusEduSection = computed(() =>
-  sectionMatches(['Schools', 'Years', 'Calendars', 'Enrollments']),
-)
-const showUsersSection = computed(() => sectionMatches(['Users', 'Docs']))
+
+const addSheetTitle = computed(() => {
+  if (isAssetManufacturersPage.value) return 'Add asset manufacturer'
+  if (isAssetTypesPage.value) return 'Add asset type'
+  if (isTenantsPage.value) return 'Add tenant'
+  if (isAssetModelsPage.value) return 'Add asset model'
+  if (isAssetsPage.value) return 'Add asset'
+  if (isAssetAssignmentsPage.value) return 'Add assignment'
+  if (isAssetCirculationsPage.value) return 'Add circulation'
+  if (isAssetRepairsPage.value) return 'Add repair'
+  if (isLocationsPage.value) return 'Add location'
+  if (isLocationTypesPage.value) return 'Add location type'
+  if (isPersonsPage.value) return 'Add person'
+  if (isIdentitiesPage.value) return 'Add identity'
+  if (isSchoolsPage.value) return 'Add school'
+  if (isSchoolYearsPage.value) return 'Add school year'
+  if (isSchoolCalendarsPage.value) return 'Add school calendar'
+  if (isSchoolEnrollmentsPage.value) return 'Add enrollment'
+  if (isUserGroupsPage.value) return 'Add user group'
+  if (isUserGroupMembershipsPage.value) return 'Add user group membership'
+  return ''
+})
+
+const canOpenAddSheet = computed(() => Boolean(addSheetTitle.value))
 
 function menuTooltip(label) {
   return isSidebarCollapsed.value && !isMobileViewport.value ? label : undefined
@@ -263,6 +566,30 @@ function menuTooltip(label) {
 
 function menuAriaLabel(label) {
   return sidebarLabelsHidden.value ? label : undefined
+}
+
+function runGroupedMenuItem(item) {
+  if (item.action === 'docs') {
+    openDocs()
+    return
+  }
+
+  if (item.path) {
+    pushPath(item.path)
+  }
+}
+
+function runTopLevelGroup(group) {
+  if (group.direct) {
+    runGroupedMenuItem(group.direct)
+    return
+  }
+
+  const actionableItems = group.items.filter((item) => item.type === 'item')
+
+  if (actionableItems.length === 1) {
+    runGroupedMenuItem(actionableItems[0])
+  }
 }
 
 function hideMenuTooltip() {
@@ -303,8 +630,43 @@ function toggleSidebar() {
   hideMenuTooltip()
 }
 
+function openAddSheet() {
+  if (!canOpenAddSheet.value) {
+    return
+  }
+
+  isAddSheetOpen.value = true
+}
+
+function closeAddSheet() {
+  isAddSheetOpen.value = false
+  isAddSheetPinned.value = false
+}
+
+function requestCloseAddSheet() {
+  if (isAddSheetPinned.value) {
+    return
+  }
+
+  closeAddSheet()
+}
+
+function toggleAddSheetPinned() {
+  isAddSheetPinned.value = !isAddSheetPinned.value
+}
+
+async function submitAddSheet(action) {
+  await action()
+
+  if (!message.value && !isAddSheetPinned.value) {
+    closeAddSheet()
+  }
+}
+
 function syncViewport() {
   isMobileViewport.value = window.matchMedia('(max-width: 720px)').matches
+  hasFinePointer.value = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  isCompactViewport.value = window.matchMedia('(max-width: 1080px)').matches
   hideMenuTooltip()
 
   if (isMobileViewport.value) {
@@ -312,18 +674,27 @@ function syncViewport() {
   }
 }
 
+function handleWindowKeydown(event) {
+  if (event.key === 'Escape' && isAddSheetOpen.value) {
+    requestCloseAddSheet()
+  }
+}
+
 function replacePath(path) {
   window.history.replaceState({}, '', path)
   currentPath.value = path
+  closeAddSheet()
 }
 
 function pushPath(path) {
   window.history.pushState({}, '', path)
   currentPath.value = path
+  closeAddSheet()
 }
 
 function syncPath() {
   currentPath.value = window.location.pathname
+  closeAddSheet()
 }
 
 function redirectToDocs() {
@@ -352,9 +723,14 @@ function setMessage(value) {
 function clearSessionState() {
   token.value = ''
   currentUser.value = null
+  tenants.value = []
   users.value = []
+  userGroups.value = []
+  userGroupMemberships.value = []
   assets.value = []
   assetModels.value = []
+  assetManufacturers.value = []
+  assetTypes.value = []
   assetAssignments.value = []
   assetCirculations.value = []
   assetRepairs.value = []
@@ -366,6 +742,15 @@ function clearSessionState() {
   schoolEnrollments.value = []
   locationTypes.value = []
   locations.value = []
+  assetModelForm.assetTypeId = ''
+  assetModelForm.manufacturerId = ''
+  assetModelForm.endOfSupport = ''
+  assetTypeForm.name = ''
+  assetTypeForm.endOfSupportLabel = ''
+  assetManufacturerForm.name = ''
+  userGroupForm.name = ''
+  userGroupMembershipForm.userId = ''
+  userGroupMembershipForm.userGroupId = ''
 }
 
 function handleAuthFailure(detail, { suppressMessage = false } = {}) {
@@ -398,8 +783,57 @@ function assetModelName(modelId) {
   return assetModels.value.find((assetModel) => assetModel.id === modelId)?.name || modelId
 }
 
+function assetModelById(modelId) {
+  return assetModels.value.find((assetModel) => assetModel.id === modelId) || null
+}
+
+function assetManufacturerName(manufacturerId) {
+  return assetManufacturers.value.find((manufacturer) => manufacturer.id === manufacturerId)?.name || manufacturerId
+}
+
+function assetTypeName(assetTypeId) {
+  return assetTypes.value.find((assetType) => assetType.id === assetTypeId)?.name || assetTypeId
+}
+
+function assetTypeEndOfSupportLabel(assetTypeId) {
+  return assetTypes.value.find((assetType) => assetType.id === assetTypeId)?.end_of_support_label || ''
+}
+
+function assetModelEndOfSupportDisplay(assetModel) {
+  const label = assetTypeEndOfSupportLabel(assetModel.asset_type_id)
+  const date = assetModel.end_of_support || ''
+
+  if (!date) {
+    return label
+  }
+
+  return label ? `${date} ${label}` : date
+}
+
+function assetCardEndOfSupportLabel(modelId) {
+  const assetModel = assetModelById(modelId)
+  if (!assetModel) return 'EOS'
+
+  return assetTypeEndOfSupportLabel(assetModel.asset_type_id) || 'EOS'
+}
+
+function assetCardEndOfSupportValue(modelId) {
+  const assetModel = assetModelById(modelId)
+  if (!assetModel) return 'Not set'
+
+  return assetModel.end_of_support || 'Not set'
+}
+
 function assetName(assetId) {
   return assets.value.find((asset) => asset.id === assetId)?.name || assetId
+}
+
+function userName(userId) {
+  return users.value.find((user) => user.id === userId)?.username || userId
+}
+
+function userGroupName(userGroupId) {
+  return userGroups.value.find((userGroup) => userGroup.id === userGroupId)?.name || userGroupId
 }
 
 function personName(personId) {
@@ -491,7 +925,12 @@ async function loadCurrentUser() {
     currentUser.value = await request('/auth/me', {
       headers: authHeaders(),
     })
+    await loadTenants()
+    await loadAssetTypes()
+    await loadAssetManufacturers()
     await loadUsers()
+    await loadUserGroups()
+    await loadUserGroupMemberships()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -522,6 +961,62 @@ async function loadUsers() {
   if (!currentUser.value) return
 
   users.value = await request('/users', {
+    headers: authHeaders(),
+  })
+
+  if (!userGroupMembershipForm.userId && users.value.length > 0) {
+    userGroupMembershipForm.userId = users.value[0].id
+  }
+}
+
+async function loadUserGroups() {
+  if (!currentUser.value) return
+
+  userGroups.value = await request('/user-groups', {
+    headers: authHeaders(),
+  })
+
+  if (!userGroupMembershipForm.userGroupId && userGroups.value.length > 0) {
+    userGroupMembershipForm.userGroupId = userGroups.value[0].id
+  }
+}
+
+async function loadUserGroupMemberships() {
+  if (!currentUser.value) return
+
+  userGroupMemberships.value = await request('/user-group-memberships', {
+    headers: authHeaders(),
+  })
+}
+
+async function loadAssetManufacturers() {
+  if (!currentUser.value) return
+
+  assetManufacturers.value = await request('/asset-manufacturers', {
+    headers: authHeaders(),
+  })
+
+  if (!assetModelForm.manufacturerId && assetManufacturers.value.length > 0) {
+    assetModelForm.manufacturerId = assetManufacturers.value[0].id
+  }
+}
+
+async function loadAssetTypes() {
+  if (!currentUser.value) return
+
+  assetTypes.value = await request('/asset-types', {
+    headers: authHeaders(),
+  })
+
+  if (!assetModelForm.assetTypeId && assetTypes.value.length > 0) {
+    assetModelForm.assetTypeId = assetTypes.value[0].id
+  }
+}
+
+async function loadTenants() {
+  if (!currentUser.value) return
+
+  tenants.value = await request('/tenants', {
     headers: authHeaders(),
   })
 }
@@ -555,6 +1050,14 @@ async function loadAssetModels() {
 
   if (!assetForm.modelId && assetModels.value.length > 0) {
     assetForm.modelId = assetModels.value[0].id
+  }
+
+  if (!assetModelForm.assetTypeId && assetTypes.value.length > 0) {
+    assetModelForm.assetTypeId = assetTypes.value[0].id
+  }
+
+  if (!assetModelForm.manufacturerId && assetManufacturers.value.length > 0) {
+    assetModelForm.manufacturerId = assetManufacturers.value[0].id
   }
 }
 
@@ -705,9 +1208,14 @@ async function signIn() {
 
     storeSession(data)
     signInForm.password = ''
+    await loadTenants()
     await loadUsers()
+    await loadAssetTypes()
+    await loadAssetManufacturers()
     await loadAssetModels()
     await loadAssets()
+    await loadUserGroups()
+    await loadUserGroupMemberships()
     await loadAssetAssignments()
     await loadAssetCirculations()
     await loadAssetRepairs()
@@ -741,7 +1249,12 @@ async function signUp() {
 
     storeSession(data)
     signUpForm.password = ''
+    await loadTenants()
+    await loadAssetTypes()
+    await loadAssetManufacturers()
     await loadUsers()
+    await loadUserGroups()
+    await loadUserGroupMemberships()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -774,6 +1287,31 @@ async function signOut() {
     clearSessionState()
     isLoading.value = false
     redirectToDocs()
+  }
+}
+
+async function createTenant() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/tenants', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: tenantForm.name,
+      }),
+    })
+
+    tenantForm.name = ''
+    await loadCurrentUser()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
   }
 }
 
@@ -821,13 +1359,71 @@ async function createAssetModel() {
       body: JSON.stringify({
         name: assetModelForm.name,
         tracking_type: assetModelForm.trackingType,
+        asset_type_id: assetModelForm.assetTypeId,
+        manufacturer_id: assetModelForm.manufacturerId,
+        end_of_support: assetModelForm.endOfSupport || null,
       }),
     })
 
     assetModelForm.name = ''
     assetModelForm.trackingType = 'serialized'
+    assetModelForm.endOfSupport = ''
     await loadAssetModels()
     assetForm.modelId = createdAssetModel.id
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createAssetManufacturer() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const createdAssetManufacturer = await request('/asset-manufacturers', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: assetManufacturerForm.name,
+      }),
+    })
+
+    assetManufacturerForm.name = ''
+    await loadAssetManufacturers()
+    assetModelForm.manufacturerId = createdAssetManufacturer.id
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createAssetType() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const createdAssetType = await request('/asset-types', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: assetTypeForm.name,
+        end_of_support_label: assetTypeForm.endOfSupportLabel || null,
+      }),
+    })
+
+    assetTypeForm.name = ''
+    assetTypeForm.endOfSupportLabel = ''
+    await loadAssetTypes()
+    assetModelForm.assetTypeId = createdAssetType.id
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1132,6 +1728,59 @@ async function createLocationType() {
   }
 }
 
+async function createUserGroup() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/user-groups', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: userGroupForm.name,
+      }),
+    })
+
+    userGroupForm.name = ''
+    await loadUserGroups()
+    if (!userGroupMembershipForm.userGroupId && userGroups.value.length > 0) {
+      userGroupMembershipForm.userGroupId = userGroups.value[0].id
+    }
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createUserGroupMembership() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/user-group-memberships', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        user_id: userGroupMembershipForm.userId,
+        user_group_id: userGroupMembershipForm.userGroupId,
+      }),
+    })
+
+    await loadUserGroupMemberships()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 async function createLocation() {
   isLoading.value = true
   setMessage('')
@@ -1170,6 +1819,7 @@ function formatDate(value) {
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
   window.addEventListener('resize', syncViewport)
+  window.addEventListener('keydown', handleWindowKeydown)
   syncViewport()
   await loadCurrentUser()
   redirectFromRoot()
@@ -1178,6 +1828,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('popstate', syncPath)
   window.removeEventListener('resize', syncViewport)
+  window.removeEventListener('keydown', handleWindowKeydown)
 })
 </script>
 
@@ -1235,209 +1886,75 @@ onUnmounted(() => {
 
         <nav
           class="menu-nav"
+          :class="{ 'menu-nav--grouped': showDesktopGroupedMenu }"
           @mouseover="updateMenuTooltipFromEvent"
           @focusin="updateMenuTooltipFromEvent"
           @mouseleave="hideMenuTooltip"
           @focusout="hideMenuTooltip"
           @scroll.passive="hideMenuTooltip"
         >
-          <span v-show="showPlatformSection" class="menu-section-title">Platform</span>
-          <button
-            v-show="menuMatches('Dashboard')"
-            class="menu-item"
-            :class="{ active: isDashboard }"
-            type="button"
-            :data-tooltip="menuTooltip('Dashboard')"
-            :aria-label="menuAriaLabel('Dashboard')"
-            @click="pushPath('/dashboard')"
-          >
-            <LayoutDashboard class="menu-icon" />
-            <span>Dashboard</span>
-          </button>
-          <span v-show="showAssetsSection" class="menu-section-title">Assets</span>
-          <button
-            v-show="menuMatches('Assets')"
-            class="menu-item"
-            :class="{ active: isAssetsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Assets')"
-            :aria-label="menuAriaLabel('Assets')"
-            @click="pushPath('/assets')"
-          >
-            <Boxes class="menu-icon" />
-            <span>Assets</span>
-          </button>
-          <button
-            v-show="menuMatches('Models')"
-            class="menu-item"
-            :class="{ active: isAssetModelsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Models')"
-            :aria-label="menuAriaLabel('Models')"
-            @click="pushPath('/asset-models')"
-          >
-            <Layers class="menu-icon" />
-            <span>Models</span>
-          </button>
-          <button
-            v-show="menuMatches('Assignments')"
-            class="menu-item"
-            :class="{ active: isAssetAssignmentsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Assignments')"
-            :aria-label="menuAriaLabel('Assignments')"
-            @click="pushPath('/asset-assignments')"
-          >
-            <ClipboardList class="menu-icon" />
-            <span>Assignments</span>
-          </button>
-          <button
-            v-show="menuMatches('Circulations')"
-            class="menu-item"
-            :class="{ active: isAssetCirculationsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Circulations')"
-            :aria-label="menuAriaLabel('Circulations')"
-            @click="pushPath('/asset-circulations')"
-          >
-            <ArrowRightLeft class="menu-icon" />
-            <span>Circulations</span>
-          </button>
-          <button
-            v-show="menuMatches('Repairs')"
-            class="menu-item"
-            :class="{ active: isAssetRepairsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Repairs')"
-            :aria-label="menuAriaLabel('Repairs')"
-            @click="pushPath('/asset-repairs')"
-          >
-            <Wrench class="menu-icon" />
-            <span>Repairs</span>
-          </button>
-          <span v-show="showLocationsSection" class="menu-section-title">Locations</span>
-          <button
-            v-show="menuMatches('Locations')"
-            class="menu-item"
-            :class="{ active: isLocationsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Locations')"
-            :aria-label="menuAriaLabel('Locations')"
-            @click="pushPath('/locations')"
-          >
-            <MapPin class="menu-icon" />
-            <span>Locations</span>
-          </button>
-          <button
-            v-show="menuMatches('Types')"
-            class="menu-item"
-            :class="{ active: isLocationTypesPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Types')"
-            :aria-label="menuAriaLabel('Types')"
-            @click="pushPath('/location-types')"
-          >
-            <Tags class="menu-icon" />
-            <span>Types</span>
-          </button>
-          <span v-show="showCensusSection" class="menu-section-title">Census</span>
-          <button
-            v-show="menuMatches('Persons')"
-            class="menu-item"
-            :class="{ active: isPersonsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Persons')"
-            :aria-label="menuAriaLabel('Persons')"
-            @click="pushPath('/persons')"
-          >
-            <UserRound class="menu-icon" />
-            <span>Persons</span>
-          </button>
-          <button
-            v-show="menuMatches('Identities')"
-            class="menu-item"
-            :class="{ active: isIdentitiesPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Identities')"
-            :aria-label="menuAriaLabel('Identities')"
-            @click="pushPath('/identities')"
-          >
-            <IdCard class="menu-icon" />
-            <span>Identities</span>
-          </button>
-          <span v-show="showCensusEduSection" class="menu-section-title">Census Edu</span>
-          <button
-            v-show="menuMatches('Schools')"
-            class="menu-item"
-            :class="{ active: isSchoolsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Schools')"
-            :aria-label="menuAriaLabel('Schools')"
-            @click="pushPath('/schools')"
-          >
-            <Building2 class="menu-icon" />
-            <span>Schools</span>
-          </button>
-          <button
-            v-show="menuMatches('Years')"
-            class="menu-item"
-            :class="{ active: isSchoolYearsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Years')"
-            :aria-label="menuAriaLabel('Years')"
-            @click="pushPath('/school-years')"
-          >
-            <CalendarRange class="menu-icon" />
-            <span>Years</span>
-          </button>
-          <button
-            v-show="menuMatches('Calendars')"
-            class="menu-item"
-            :class="{ active: isSchoolCalendarsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Calendars')"
-            :aria-label="menuAriaLabel('Calendars')"
-            @click="pushPath('/school-calendars')"
-          >
-            <CalendarDays class="menu-icon" />
-            <span>Calendars</span>
-          </button>
-          <button
-            v-show="menuMatches('Enrollments')"
-            class="menu-item"
-            :class="{ active: isSchoolEnrollmentsPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Enrollments')"
-            :aria-label="menuAriaLabel('Enrollments')"
-            @click="pushPath('/school-enrollments')"
-          >
-            <UserPlus class="menu-icon" />
-            <span>Enrollments</span>
-          </button>
-          <span v-show="showUsersSection" class="menu-section-title">Users</span>
-          <button
-            v-show="menuMatches('Users')"
-            class="menu-item"
-            :class="{ active: isUsersPage }"
-            type="button"
-            :data-tooltip="menuTooltip('Users')"
-            :aria-label="menuAriaLabel('Users')"
-            @click="pushPath('/users')"
-          >
-            <Users class="menu-icon" />
-            <span>Users</span>
-          </button>
-          <button
-            v-show="menuMatches('Docs')"
-            class="menu-item"
-            type="button"
-            :data-tooltip="menuTooltip('Docs')"
-            :aria-label="menuAriaLabel('Docs')"
-            @click="openDocs"
-          >
-            <BookOpen class="menu-icon" />
-            <span>Docs</span>
-          </button>
+          <div class="menu-nav-scroll">
+            <template v-if="showDesktopGroupedMenu">
+              <div v-for="group in groupedMenu" :key="group.id" class="menu-item-group">
+                <button
+                  class="menu-item menu-item--top-level"
+                  :class="{ active: group.active }"
+                  type="button"
+                  :data-tooltip="menuTooltip(group.label)"
+                  :aria-label="menuAriaLabel(group.label)"
+                  :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
+                  @click="runTopLevelGroup(group)"
+                >
+                  <component :is="group.icon" class="menu-icon" />
+                  <span>{{ group.label }}</span>
+                  <ChevronRight
+                    v-if="group.items.filter((item) => item.type === 'item').length > 1"
+                    class="menu-caret-icon"
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <div
+                  v-if="group.items.length > 0"
+                  class="menu-popout"
+                  role="menu"
+                  :aria-label="`${group.label} submenu`"
+                >
+                  <template v-for="item in group.items" :key="`${group.id}-${item.label}-${item.type}`">
+                    <p v-if="item.type === 'header'" class="menu-popout-header">{{ item.label }}</p>
+                    <button
+                      v-else
+                      class="menu-item menu-item--submenu"
+                      :class="{ active: item.active }"
+                      type="button"
+                      :data-tooltip="menuTooltip(item.label)"
+                      :aria-label="menuAriaLabel(item.label)"
+                      @click="runGroupedMenuItem(item)"
+                    >
+                      <component :is="item.icon" class="menu-icon" />
+                      <span>{{ item.label }}</span>
+                    </button>
+                  </template>
+                </div>
+              </div>
+            </template>
+
+            <template v-else>
+              <button
+                v-for="item in flatMenuItems"
+                :key="`${item.group}-${item.label}`"
+                class="menu-item"
+                :class="{ active: item.active }"
+                type="button"
+                :data-tooltip="menuTooltip(item.label)"
+                :aria-label="menuAriaLabel(item.label)"
+                @click="runGroupedMenuItem(item)"
+              >
+                <component :is="item.icon" class="menu-icon" />
+                <span>{{ item.label }}</span>
+              </button>
+            </template>
+          </div>
         </nav>
 
         <div
@@ -1465,12 +1982,12 @@ onUnmounted(() => {
             <button
               class="menu-collapse-toggle"
               type="button"
-              :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-              :title="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+              :aria-label="isSidebarCollapsed ? 'Pin sidebar' : 'Unpin sidebar'"
+              :title="isSidebarCollapsed ? 'Pin sidebar' : 'Unpin sidebar'"
               @click="toggleSidebar"
             >
-              <ChevronsRight v-if="isSidebarCollapsed" class="menu-collapse-icon" />
-              <ChevronsLeft v-else class="menu-collapse-icon" />
+              <PinOff v-if="isSidebarCollapsed" class="menu-collapse-icon" />
+              <Pin v-else class="menu-collapse-icon" />
             </button>
           </div>
           <span class="app-version">{{ APP_VERSION }}</span>
@@ -1486,7 +2003,31 @@ onUnmounted(() => {
         {{ sidebarTooltip.label }}
       </div>
 
-      <section class="app-content">
+      <div
+        v-if="isAddSheetOpen && canOpenAddSheet && !isAddSheetPinned"
+        class="add-sheet-backdrop"
+        :aria-label="`Close ${addSheetTitle}`"
+        @click="requestCloseAddSheet"
+      ></div>
+
+      <div v-if="isAddSheetOpen && canOpenAddSheet" class="add-sheet-global-actions">
+        <button
+          class="add-sheet-pin"
+          type="button"
+          :aria-pressed="isAddSheetPinned ? 'true' : 'false'"
+          :aria-label="isAddSheetPinned ? 'Unpin add panel' : 'Pin add panel'"
+          :title="isAddSheetPinned ? 'Unpin add panel' : 'Pin add panel'"
+          @click="toggleAddSheetPinned"
+        >
+          <Pin v-if="isAddSheetPinned" class="add-sheet-pin-icon" />
+          <PinOff v-else class="add-sheet-pin-icon" />
+        </button>
+      </div>
+
+      <section
+        class="app-content"
+        :class="{ 'app-content--sheet-pinned': isAddSheetOpen && isAddSheetPinned && !isMobileViewport }"
+      >
         <section v-if="!isAuthenticated" class="auth-layout" aria-label="Authentication">
           <AuthPanel
             v-model:auth-mode="authMode"
@@ -1517,6 +2058,7 @@ onUnmounted(() => {
                 <CardFooter class="gap-2">
                   <Button variant="outline" @click="pushPath('/assets')">Assets</Button>
                   <Button variant="outline" @click="pushPath('/asset-models')">Models</Button>
+                  <Button variant="outline" @click="pushPath('/tenants')">Tenants</Button>
                   <Button variant="outline" @click="pushPath('/asset-assignments')">
                     Assignments
                   </Button>
@@ -1528,6 +2070,7 @@ onUnmounted(() => {
                   <Button variant="outline" @click="pushPath('/persons')">Census</Button>
                   <Button variant="outline" @click="pushPath('/schools')">Census Edu</Button>
                   <Button variant="outline" @click="pushPath('/users')">Users</Button>
+                  <Button variant="outline" @click="pushPath('/user-groups')">User groups</Button>
                 </CardFooter>
               </Card>
 
@@ -1555,6 +2098,24 @@ onUnmounted(() => {
                     <CardDescription>
                       Registered accounts available from the user management page.
                     </CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Users module</p>
+                    <CardTitle>{{ userGroups.length }}</CardTitle>
+                    <CardDescription>
+                      Reusable user groups available from the user groups page.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Platform</p>
+                    <CardTitle>{{ tenants.length }}</CardTitle>
+                    <CardDescription>Tenant boundaries available to this user session.</CardDescription>
                   </CardHeader>
                 </Card>
 
@@ -1602,7 +2163,7 @@ onUnmounted(() => {
                   <CardHeader>
                     <p class="eyebrow">Census module</p>
                     <CardTitle>{{ persons.length }}</CardTitle>
-                    <CardDescription>Person records with current identity pointers.</CardDescription>
+                    <CardDescription>People records with current identity pointers.</CardDescription>
                   </CardHeader>
                 </Card>
 
@@ -1610,7 +2171,7 @@ onUnmounted(() => {
                   <CardHeader>
                     <p class="eyebrow">Census module</p>
                     <CardTitle>{{ identities.length }}</CardTitle>
-                    <CardDescription>Name records connected to persons.</CardDescription>
+                    <CardDescription>Name records connected to people.</CardDescription>
                   </CardHeader>
                 </Card>
 
@@ -1673,16 +2234,59 @@ onUnmounted(() => {
                 <p class="eyebrow">Assets module</p>
                 <h1>Models</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Asset models">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add asset model</CardTitle>
                   <CardDescription>Create a reusable model for assets.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--compact" @submit.prevent="createAssetModel">
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createAssetModel)">
+                    <Label>
+                      Asset type
+                      <select
+                        v-model="assetModelForm.assetTypeId"
+                        class="select-control"
+                        required
+                        :disabled="assetTypes.length === 0"
+                      >
+                        <option value="" disabled>Select an asset type</option>
+                        <option v-for="assetType in assetTypes" :key="assetType.id" :value="assetType.id">
+                          {{ assetType.name }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Manufacturer
+                      <select
+                        v-model="assetModelForm.manufacturerId"
+                        class="select-control"
+                        required
+                        :disabled="assetManufacturers.length === 0"
+                      >
+                        <option value="" disabled>Select a manufacturer</option>
+                        <option
+                          v-for="manufacturer in assetManufacturers"
+                          :key="manufacturer.id"
+                          :value="manufacturer.id"
+                        >
+                          {{ manufacturer.name }}
+                        </option>
+                      </select>
+                    </Label>
+
                     <Label>
                       Name
                       <Input
@@ -1701,7 +2305,14 @@ onUnmounted(() => {
                       </select>
                     </Label>
 
-                    <Button :disabled="isLoading" type="submit">Add model</Button>
+                    <Label class="flex flex-col gap-2">
+                      End of support
+                      <DatePicker v-model="assetModelForm.endOfSupport" placeholder="Pick a date" />
+                    </Label>
+
+                    <Button :disabled="isLoading || assetTypes.length === 0 || assetManufacturers.length === 0" type="submit">
+                      Add model
+                    </Button>
                   </form>
                 </CardContent>
               </Card>
@@ -1715,21 +2326,176 @@ onUnmounted(() => {
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Manufacturer</TableHead>
                         <TableHead>Name</TableHead>
                         <TableHead>Tracking</TableHead>
+                        <TableHead>End of support</TableHead>
                         <TableHead>ID</TableHead>
                         <TableHead>Created</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       <TableRow v-for="assetModel in assetModels" :key="assetModel.id">
+                        <TableCell>{{ assetTypeName(assetModel.asset_type_id) }}</TableCell>
+                        <TableCell>{{ assetManufacturerName(assetModel.manufacturer_id) }}</TableCell>
                         <TableCell>{{ assetModel.name }}</TableCell>
                         <TableCell>{{ assetModel.tracking_type }}</TableCell>
+                        <TableCell>{{ assetModelEndOfSupportDisplay(assetModel) }}</TableCell>
                         <TableCell>{{ assetModel.id }}</TableCell>
                         <TableCell>{{ formatDate(assetModel.created_at) }}</TableCell>
                       </TableRow>
                       <TableRow v-if="assetModels.length === 0">
-                        <TableCell colspan="4">No asset models yet.</TableCell>
+                        <TableCell colspan="7">No asset models yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isAssetTypesPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Assets module</p>
+                <h1>Types</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="Asset types">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add asset type</CardTitle>
+                  <CardDescription>
+                    Define a category for asset models and an EOS label such as AUE for Chromebooks.
+                  </CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createAssetType)">
+                    <Label>
+                      Name
+                      <Input v-model="assetTypeForm.name" autocomplete="off" maxlength="120" required />
+                    </Label>
+
+                    <Label>
+                      End of support label
+                      <Input
+                        v-model="assetTypeForm.endOfSupportLabel"
+                        autocomplete="off"
+                        maxlength="120"
+                        placeholder="AUE"
+                      />
+                    </Label>
+
+                    <Button :disabled="isLoading" type="submit">Add type</Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Asset types</CardTitle>
+                  <CardDescription>{{ assetTypes.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>EOS label</TableHead>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="assetType in assetTypes" :key="assetType.id">
+                        <TableCell>{{ assetType.name }}</TableCell>
+                        <TableCell>{{ assetType.end_of_support_label || '' }}</TableCell>
+                        <TableCell>{{ assetType.id }}</TableCell>
+                        <TableCell>{{ formatDate(assetType.created_at) }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="assetTypes.length === 0">
+                        <TableCell colspan="4">No asset types yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isAssetManufacturersPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Assets module</p>
+                <h1>Manufacturers</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="Asset manufacturers">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add asset manufacturer</CardTitle>
+                  <CardDescription>Create a reusable manufacturer for asset models.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createAssetManufacturer)">
+                    <Label>
+                      Name
+                      <Input
+                        v-model="assetManufacturerForm.name"
+                        autocomplete="off"
+                        maxlength="120"
+                        required
+                      />
+                    </Label>
+
+                    <Button :disabled="isLoading" type="submit">Add manufacturer</Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Asset manufacturers</CardTitle>
+                  <CardDescription>{{ assetManufacturers.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="manufacturer in assetManufacturers" :key="manufacturer.id">
+                        <TableCell>{{ manufacturer.name }}</TableCell>
+                        <TableCell>{{ manufacturer.id }}</TableCell>
+                        <TableCell>{{ formatDate(manufacturer.created_at) }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="assetManufacturers.length === 0">
+                        <TableCell colspan="3">No asset manufacturers yet.</TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>
@@ -1744,16 +2510,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Assets module</p>
                 <h1>Assets</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Assets">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add asset</CardTitle>
                   <CardDescription>Create a basic asset record assigned to a model.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form" @submit.prevent="createAsset">
+                  <form class="management-form" @submit.prevent="submitAddSheet(createAsset)">
                     <Label>
                       Model
                       <select
@@ -1805,29 +2580,45 @@ onUnmounted(() => {
                   <CardDescription>{{ assets.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Model</TableHead>
-                        <TableHead>Serial number</TableHead>
-                        <TableHead>Quantity</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="asset in assets" :key="asset.id">
-                        <TableCell>{{ asset.name }}</TableCell>
-                        <TableCell>{{ assetModelName(asset.model_id) }}</TableCell>
-                        <TableCell>{{ asset.serial_number || '' }}</TableCell>
-                        <TableCell>{{ asset.quantity }}</TableCell>
-                        <TableCell>{{ formatDate(asset.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assets.length === 0">
-                        <TableCell colspan="5">No assets yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="assets.length === 0" class="record-empty-state">
+                    No assets yet.
+                  </div>
+
+                  <div v-else class="asset-cards-grid" role="list" aria-label="Asset records">
+                    <Card v-for="asset in assets" :key="asset.id" class="asset-record-card" role="listitem">
+                      <CardHeader class="asset-record-card__header">
+                        <CardTitle class="asset-record-card__title">{{ asset.name }}</CardTitle>
+                        <CardDescription class="asset-record-card__meta">{{ assetModelName(asset.model_id) }}</CardDescription>
+                      </CardHeader>
+
+                      <CardContent class="asset-record-card__body">
+                        <dl class="asset-record-card__details">
+                          <div
+                            v-if="assetModelById(asset.model_id)?.tracking_type !== 'countable'"
+                            class="asset-record-card__detail"
+                          >
+                            <dt>Serial number</dt>
+                            <dd>{{ asset.serial_number || 'None' }}</dd>
+                          </div>
+                          <div
+                            v-else
+                            class="asset-record-card__detail"
+                          >
+                            <dt>Quantity</dt>
+                            <dd>{{ asset.quantity }}</dd>
+                          </div>
+                          <div class="asset-record-card__detail">
+                            <dt>{{ assetCardEndOfSupportLabel(asset.model_id) }}</dt>
+                            <dd>{{ assetCardEndOfSupportValue(asset.model_id) }}</dd>
+                          </div>
+                          <div class="asset-record-card__detail">
+                            <dt>Created</dt>
+                            <dd>{{ formatDate(asset.created_at) }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -1839,16 +2630,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Assets module</p>
                 <h1>Assignments</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Asset assignments">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add assignment</CardTitle>
                   <CardDescription>Assign an asset to a person or location for a date range.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createAssetAssignment">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createAssetAssignment)">
                     <Label>
                       Asset
                       <select
@@ -1971,18 +2771,27 @@ onUnmounted(() => {
                 <p class="eyebrow">Assets module</p>
                 <h1>Circulations</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Asset circulations">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add circulation</CardTitle>
                   <CardDescription>
                     Track movement and custody circulation for each asset.
                   </CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createAssetCirculation">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createAssetCirculation)">
                     <Label>
                       Asset
                       <select
@@ -2134,18 +2943,27 @@ onUnmounted(() => {
                 <p class="eyebrow">Assets module</p>
                 <h1>Repairs</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Asset repairs">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add repair</CardTitle>
                   <CardDescription>
                     Create and track dedicated asset repair records.
                   </CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createAssetRepair">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createAssetRepair)">
                     <Label>
                       Asset
                       <select
@@ -2273,16 +3091,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Locations module</p>
                 <h1>Locations</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Locations">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add location</CardTitle>
                   <CardDescription>Create a location with an optional parent.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createLocation">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createLocation)">
                     <Label>
                       Parent
                       <select v-model="locationForm.parentId" class="select-control">
@@ -2367,16 +3194,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Locations module</p>
                 <h1>Types</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Location types">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add location type</CardTitle>
                   <CardDescription>Create a reusable type for locations.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--compact" @submit.prevent="createLocationType">
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createLocationType)">
                     <Label>
                       Name
                       <Input
@@ -2426,24 +3262,33 @@ onUnmounted(() => {
             <header class="topbar">
               <div>
                 <p class="eyebrow">Census module</p>
-                <h1>Persons</h1>
+                <h1>People</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
               </div>
             </header>
 
-            <section class="management-view" aria-label="Persons">
-              <Card>
-                <CardHeader>
+            <section class="management-view" aria-label="People">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add person</CardTitle>
                   <CardDescription>Create a person record with an optional current identity.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardFooter>
-                  <Button :disabled="isLoading" @click="createPerson">Add person</Button>
+                  <Button :disabled="isLoading" @click="submitAddSheet(createPerson)">Add person</Button>
                 </CardFooter>
               </Card>
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Persons</CardTitle>
+                  <CardTitle>People</CardTitle>
                   <CardDescription>{{ persons.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -2460,7 +3305,7 @@ onUnmounted(() => {
                         <TableCell>{{ person.current_identity_id || 'None' }}</TableCell>
                       </TableRow>
                       <TableRow v-if="persons.length === 0">
-                        <TableCell colspan="2">No persons yet.</TableCell>
+                        <TableCell colspan="2">No people yet.</TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>
@@ -2475,16 +3320,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Census module</p>
                 <h1>Identities</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Identities">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add identity</CardTitle>
                   <CardDescription>Create a name record for an existing person.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createIdentity">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createIdentity)">
                     <Label>
                       Person
                       <select
@@ -2570,16 +3424,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Census Edu module</p>
                 <h1>Schools</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="Schools">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add school</CardTitle>
                   <CardDescription>Create a school record.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--compact" @submit.prevent="createSchool">
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createSchool)">
                     <Label>
                       Name
                       <Input v-model="schoolForm.name" autocomplete="off" maxlength="120" required />
@@ -2626,16 +3489,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Census Edu module</p>
                 <h1>School Years</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="School years">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add school year</CardTitle>
                   <CardDescription>Create a school year date range.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createSchoolYear">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createSchoolYear)">
                     <Label>
                       Name
                       <Input v-model="schoolYearForm.name" autocomplete="off" maxlength="120" required />
@@ -2694,16 +3566,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Census Edu module</p>
                 <h1>School Calendars</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="School calendars">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add school calendar</CardTitle>
                   <CardDescription>Connect a school to a calendar year.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createSchoolCalendar">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createSchoolCalendar)">
                     <Label>
                       School
                       <select
@@ -2784,16 +3665,25 @@ onUnmounted(() => {
                 <p class="eyebrow">Census Edu module</p>
                 <h1>School Enrollments</h1>
               </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
             </header>
 
             <section class="management-view" aria-label="School enrollments">
-              <Card>
-                <CardHeader>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
                   <CardTitle>Add enrollment</CardTitle>
                   <CardDescription>Enroll a person in a school calendar.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
                 </CardHeader>
                 <CardContent>
-                  <form class="management-form management-form--identity" @submit.prevent="createSchoolEnrollment">
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createSchoolEnrollment)">
                     <Label>
                       Person
                       <select
@@ -2868,6 +3758,83 @@ onUnmounted(() => {
             </section>
           </section>
 
+          <section v-else-if="isTenantsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Platform</p>
+                <h1>Tenants</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="Tenants">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add tenant</CardTitle>
+                  <CardDescription>
+                    Create a tenant security boundary and switch your session into that tenant.
+                  </CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createTenant)">
+                    <Label>
+                      Name
+                      <Input v-model="tenantForm.name" autocomplete="off" maxlength="120" required />
+                    </Label>
+
+                    <Button :disabled="isLoading" type="submit">Add tenant</Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Tenant boundary</CardTitle>
+                  <CardDescription>
+                    Tenants are first-class security boundaries. Data in this workspace session is
+                    scoped to your current tenant.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Tenants</CardTitle>
+                  <CardDescription>{{ tenants.length }} visible record(s)</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="tenant in tenants" :key="tenant.id">
+                        <TableCell>{{ tenant.name }}</TableCell>
+                        <TableCell>{{ tenant.id }}</TableCell>
+                        <TableCell>{{ formatDate(tenant.created_at) }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="tenants.length === 0">
+                        <TableCell colspan="3">No tenant records available.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
           <section v-else-if="isUsersPage" class="workspace">
             <header class="topbar">
               <div>
@@ -2887,6 +3854,9 @@ onUnmounted(() => {
                   </CardDescription>
                 </CardHeader>
                 <CardFooter>
+                  <Button variant="outline" @click="pushPath('/user-groups')">
+                    Manage user groups
+                  </Button>
                   <Button :disabled="isLoading" variant="outline" @click="loadUsers">
                     Refresh users
                   </Button>
@@ -2914,6 +3884,170 @@ onUnmounted(() => {
                         <TableCell>{{ user.email }}</TableCell>
                         <TableCell>{{ user.person_id || '' }}</TableCell>
                         <TableCell>{{ formatDate(user.created_at) }}</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isUserGroupsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Users module</p>
+                <h1>User Groups</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="User groups">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add user group</CardTitle>
+                  <CardDescription>Create a reusable user group object.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createUserGroup)">
+                    <Label>
+                      Name
+                      <Input v-model="userGroupForm.name" autocomplete="off" maxlength="120" required />
+                    </Label>
+
+                    <Button :disabled="isLoading" type="submit">Add group</Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>User groups</CardTitle>
+                  <CardDescription>{{ userGroups.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="userGroup in userGroups" :key="userGroup.id">
+                        <TableCell>{{ userGroup.name }}</TableCell>
+                        <TableCell>{{ userGroup.id }}</TableCell>
+                        <TableCell>{{ formatDate(userGroup.created_at) }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="userGroups.length === 0">
+                        <TableCell colspan="3">No user groups yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+                <CardFooter>
+                  <Button variant="outline" @click="pushPath('/user-group-memberships')">
+                    Manage memberships
+                  </Button>
+                </CardFooter>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isUserGroupMembershipsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Users module</p>
+                <h1>User Group Memberships</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="User group memberships">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add user group membership</CardTitle>
+                  <CardDescription>Assign a user account to a user group.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createUserGroupMembership)">
+                    <Label>
+                      User
+                      <select
+                        v-model="userGroupMembershipForm.userId"
+                        class="select-control"
+                        required
+                        :disabled="users.length === 0"
+                      >
+                        <option value="" disabled>Select a user</option>
+                        <option v-for="user in users" :key="user.id" :value="user.id">
+                          {{ user.username }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      User group
+                      <select
+                        v-model="userGroupMembershipForm.userGroupId"
+                        class="select-control"
+                        required
+                        :disabled="userGroups.length === 0"
+                      >
+                        <option value="" disabled>Select a user group</option>
+                        <option v-for="userGroup in userGroups" :key="userGroup.id" :value="userGroup.id">
+                          {{ userGroup.name }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Button :disabled="isLoading || users.length === 0 || userGroups.length === 0" type="submit">
+                      Add membership
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>User group memberships</CardTitle>
+                  <CardDescription>{{ userGroupMemberships.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>User</TableHead>
+                        <TableHead>Group</TableHead>
+                        <TableHead>ID</TableHead>
+                        <TableHead>Created</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="membership in userGroupMemberships" :key="membership.id">
+                        <TableCell>{{ userName(membership.user_id) }}</TableCell>
+                        <TableCell>{{ userGroupName(membership.user_group_id) }}</TableCell>
+                        <TableCell>{{ membership.id }}</TableCell>
+                        <TableCell>{{ formatDate(membership.created_at) }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="userGroupMemberships.length === 0">
+                        <TableCell colspan="4">No user group memberships yet.</TableCell>
                       </TableRow>
                     </TableBody>
                   </Table>

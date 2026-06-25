@@ -97,19 +97,80 @@ class UserPublic(BaseModel):
     id: str
     username: str
     email: str
+    tenant_id: str
     person_id: str | None = None
+    created_at: datetime
+
+
+class UserGroupCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class UserGroupPublic(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+
+
+class UserGroupMembershipCreate(BaseModel):
+    user_id: str = Field(min_length=26, max_length=26)
+    user_group_id: str = Field(min_length=26, max_length=26)
+
+
+class UserGroupMembershipPublic(BaseModel):
+    id: str
+    user_id: str
+    user_group_id: str
+    created_at: datetime
+
+
+class TenantCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class TenantPublic(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+
+
+class AssetManufacturerCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class AssetManufacturerPublic(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+
+
+class AssetTypeCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    end_of_support_label: str | None = Field(default=None, max_length=120)
+
+
+class AssetTypePublic(BaseModel):
+    id: str
+    name: str
+    end_of_support_label: str | None = None
     created_at: datetime
 
 
 class AssetModelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     tracking_type: Literal["serialized", "countable"] = "serialized"
+    asset_type_id: str = Field(min_length=26, max_length=26)
+    manufacturer_id: str = Field(min_length=26, max_length=26)
+    end_of_support: date | None = None
 
 
 class AssetModelPublic(BaseModel):
     id: str
     name: str
     tracking_type: str
+    asset_type_id: str
+    manufacturer_id: str
+    end_of_support: date | None = None
     created_at: datetime
 
 
@@ -401,12 +462,79 @@ def normalize_email(email: str) -> str:
     return normalized
 
 
+def ensure_tenant_record_exists(
+    session: Session,
+    *,
+    table: str,
+    record_id: str | None,
+    tenant_id: str,
+    missing_message: str,
+) -> None:
+    if not record_id:
+        return
+
+    row = fetch_one(
+        session,
+        f"SELECT id FROM {table} WHERE id = %s AND tenant_id = %s",
+        (record_id, tenant_id),
+    )
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=missing_message,
+        )
+
+
 def user_from_row(row: Mapping[str, Any]) -> UserPublic:
     return UserPublic(
         id=str(row["id"]),
         username=row["username"],
         email=row["email"],
+        tenant_id=str(row["tenant_id"]),
         person_id=str(row["person_id"]) if row["person_id"] else None,
+        created_at=row["created_at"],
+    )
+
+
+def user_group_from_row(row: Mapping[str, Any]) -> UserGroupPublic:
+    return UserGroupPublic(
+        id=str(row["id"]),
+        name=row["name"],
+        created_at=row["created_at"],
+    )
+
+
+def user_group_membership_from_row(row: Mapping[str, Any]) -> UserGroupMembershipPublic:
+    return UserGroupMembershipPublic(
+        id=str(row["id"]),
+        user_id=str(row["user_id"]),
+        user_group_id=str(row["user_group_id"]),
+        created_at=row["created_at"],
+    )
+
+
+def tenant_from_row(row: Mapping[str, Any]) -> TenantPublic:
+    return TenantPublic(
+        id=str(row["id"]),
+        name=row["name"],
+        created_at=row["created_at"],
+    )
+
+
+def asset_manufacturer_from_row(row: Mapping[str, Any]) -> AssetManufacturerPublic:
+    return AssetManufacturerPublic(
+        id=str(row["id"]),
+        name=row["name"],
+        created_at=row["created_at"],
+    )
+
+
+def asset_type_from_row(row: Mapping[str, Any]) -> AssetTypePublic:
+    return AssetTypePublic(
+        id=str(row["id"]),
+        name=row["name"],
+        end_of_support_label=row["end_of_support_label"],
         created_at=row["created_at"],
     )
 
@@ -416,6 +544,9 @@ def asset_model_from_row(row: Mapping[str, Any]) -> AssetModelPublic:
         id=str(row["id"]),
         name=row["name"],
         tracking_type=row["tracking_type"],
+        asset_type_id=str(row["asset_type_id"]),
+        manufacturer_id=str(row["manufacturer_id"]),
+        end_of_support=row["end_of_support"],
         created_at=row["created_at"],
     )
 
@@ -550,7 +681,7 @@ def get_user_by_identifier(identifier: str) -> Mapping[str, Any] | None:
         return fetch_one(
             session,
             """
-            SELECT id, username, email, person_id, password_hash, created_at
+            SELECT id, username, email, tenant_id, person_id, password_hash, created_at
             FROM users
             WHERE lower(username) = %s OR lower(email) = %s
             """,
@@ -565,6 +696,7 @@ def create_access_token(user: UserPublic) -> str:
         "sub": user.id,
         "username": user.username,
         "email": user.email,
+        "tenant_id": user.tenant_id,
         "jti": generate_ulid(),
         "iat": int(now.timestamp()),
         "exp": int(expires_at.timestamp()),
@@ -652,10 +784,10 @@ def get_current_user(
             """
             SELECT EXISTS(
                 SELECT 1 FROM revoked_tokens
-                WHERE jti = %s AND expires_at > now()
+                WHERE jti = %s AND tenant_id = %s AND expires_at > now()
             ) AS revoked
             """,
-            (payload["jti"],),
+            (payload["jti"], payload.get("tenant_id")),
         )
 
         if revoked_token and revoked_token["revoked"]:
@@ -668,7 +800,7 @@ def get_current_user(
         user = fetch_one(
             session,
             """
-            SELECT id, username, email, person_id, created_at
+            SELECT id, username, email, tenant_id, person_id, created_at
             FROM users
             WHERE id = %s
             """,
@@ -705,24 +837,40 @@ def health_check():
 def sign_up(user: UserCreate, response: Response):
     email = normalize_email(user.email)
     username = user.username.strip()
+    tenant_name = f"{username} Tenant"
 
     with get_session() as session:
         created_user = None
         created_user_row = None
+        created_tenant_row = None
         try:
+            created_tenant_row = fetch_one(
+                session,
+                """
+                INSERT INTO tenants (id, name)
+                VALUES (%s, %s)
+                RETURNING id, name, created_at
+                """,
+                (
+                    generate_ulid(),
+                    tenant_name,
+                ),
+            )
+
             created_user_row = fetch_one(
                 session,
                 """
-                INSERT INTO users (id, username, email, password_hash, person_id)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, username, email, person_id, created_at
+                INSERT INTO users (id, username, email, tenant_id, password_hash, person_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, username, email, tenant_id, person_id, created_at
                 """,
                 (
                     generate_ulid(),
                     username,
                     email,
+                    created_tenant_row["id"],
                     password_hash.hash(user.password),
-                    user.person_id,
+                    None,
                 ),
             )
             session.commit()
@@ -731,7 +879,6 @@ def sign_up(user: UserCreate, response: Response):
             raise_integrity_http_error(
                 exc,
                 unique_message="A user with that username or email already exists.",
-                foreign_key_message="Person does not exist.",
             )
 
         assert created_user_row is not None
@@ -777,11 +924,11 @@ def sign_out(
         execute_sql(
             session,
             """
-            INSERT INTO revoked_tokens (jti, user_id, expires_at)
-            VALUES (%s, %s, %s)
+            INSERT INTO revoked_tokens (jti, user_id, tenant_id, expires_at)
+            VALUES (%s, %s, %s, %s)
             ON CONFLICT (jti) DO NOTHING
             """,
-            (payload["jti"], current_user.id, expires_at),
+            (payload["jti"], current_user.id, current_user.tenant_id, expires_at),
         )
         session.commit()
 
@@ -794,17 +941,312 @@ def read_current_user(current_user: Annotated[UserPublic, Depends(get_current_us
     return current_user
 
 
+@app.get("/tenants", response_model=list[TenantPublic])
+def list_tenants(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        return [
+            tenant_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, name, created_at
+                FROM tenants
+                WHERE id = %s
+                ORDER BY created_at DESC
+                """,
+                (current_user.tenant_id,),
+            )
+        ]
+
+
+@app.post("/tenants", response_model=TenantPublic, status_code=status.HTTP_201_CREATED)
+def create_tenant(
+    tenant: TenantCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        created_tenant_row = None
+        try:
+            created_tenant_row = fetch_one(
+                session,
+                """
+                INSERT INTO tenants (id, name)
+                VALUES (%s, %s)
+                RETURNING id, name, created_at
+                """,
+                (
+                    generate_ulid(),
+                    tenant.name.strip(),
+                ),
+            )
+            execute_sql(
+                session,
+                """
+                UPDATE users
+                SET tenant_id = %s, updated_at = now()
+                WHERE id = %s
+                """,
+                (created_tenant_row["id"], current_user.id),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="A tenant with that name already exists.",
+            )
+
+        assert created_tenant_row is not None
+        created_tenant = tenant_from_row(created_tenant_row)
+
+    return created_tenant
+
+
+@app.get("/asset-manufacturers", response_model=list[AssetManufacturerPublic])
+def list_asset_manufacturers(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        return [
+            asset_manufacturer_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, name, created_at
+                FROM asset_manufacturers
+                WHERE tenant_id = %s
+                ORDER BY name ASC
+                """,
+                (current_user.tenant_id,),
+            )
+        ]
+
+
+@app.post(
+    "/asset-manufacturers",
+    response_model=AssetManufacturerPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_asset_manufacturer(
+    asset_manufacturer: AssetManufacturerCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        created_asset_manufacturer_row = None
+        try:
+            created_asset_manufacturer_row = fetch_one(
+                session,
+                """
+                INSERT INTO asset_manufacturers (id, tenant_id, name)
+                VALUES (%s, %s, %s)
+                RETURNING id, name, created_at
+                """,
+                (generate_ulid(), current_user.tenant_id, asset_manufacturer.name.strip()),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="An asset manufacturer with that name already exists.",
+            )
+
+        assert created_asset_manufacturer_row is not None
+        created_asset_manufacturer = asset_manufacturer_from_row(created_asset_manufacturer_row)
+
+    return created_asset_manufacturer
+
+
+@app.get("/asset-types", response_model=list[AssetTypePublic])
+def list_asset_types(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        return [
+            asset_type_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, name, end_of_support_label, created_at
+                FROM asset_types
+                WHERE tenant_id = %s
+                ORDER BY name ASC
+                """,
+                (current_user.tenant_id,),
+            )
+        ]
+
+
+@app.post("/asset-types", response_model=AssetTypePublic, status_code=status.HTTP_201_CREATED)
+def create_asset_type(
+    asset_type: AssetTypeCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        created_asset_type_row = None
+        try:
+            created_asset_type_row = fetch_one(
+                session,
+                """
+                INSERT INTO asset_types (id, tenant_id, name, end_of_support_label)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, name, end_of_support_label, created_at
+                """,
+                (
+                    generate_ulid(),
+                    current_user.tenant_id,
+                    asset_type.name.strip(),
+                    asset_type.end_of_support_label.strip() if asset_type.end_of_support_label else None,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="An asset type with that name already exists.",
+            )
+
+        assert created_asset_type_row is not None
+        created_asset_type = asset_type_from_row(created_asset_type_row)
+
+    return created_asset_type
+
+
 @app.get("/users", response_model=list[UserPublic])
 def list_users(current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
         return [user_from_row(row) for row in fetch_all(
             session,
             """
-            SELECT id, username, email, person_id, created_at
+            SELECT id, username, email, tenant_id, person_id, created_at
             FROM users
+            WHERE tenant_id = %s
             ORDER BY created_at DESC
-            """
+            """,
+            (current_user.tenant_id,),
         )]
+
+
+@app.get("/user-groups", response_model=list[UserGroupPublic])
+def list_user_groups(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        return [
+            user_group_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, name, created_at
+                FROM user_groups
+                WHERE tenant_id = %s
+                ORDER BY name ASC
+                """,
+                (current_user.tenant_id,),
+            )
+        ]
+
+
+@app.post("/user-groups", response_model=UserGroupPublic, status_code=status.HTTP_201_CREATED)
+def create_user_group(
+    user_group: UserGroupCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        created_user_group_row = None
+        try:
+            created_user_group_row = fetch_one(
+                session,
+                """
+                INSERT INTO user_groups (id, tenant_id, name)
+                VALUES (%s, %s, %s)
+                RETURNING id, name, created_at
+                """,
+                (generate_ulid(), current_user.tenant_id, user_group.name.strip()),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="A user group with that name already exists.",
+            )
+
+        assert created_user_group_row is not None
+        created_user_group = user_group_from_row(created_user_group_row)
+
+    return created_user_group
+
+
+@app.get("/user-group-memberships", response_model=list[UserGroupMembershipPublic])
+def list_user_group_memberships(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        return [
+            user_group_membership_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, user_id, user_group_id, created_at
+                FROM user_group_memberships
+                WHERE tenant_id = %s
+                ORDER BY created_at DESC
+                """,
+                (current_user.tenant_id,),
+            )
+        ]
+
+
+@app.post(
+    "/user-group-memberships",
+    response_model=UserGroupMembershipPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_user_group_membership(
+    user_group_membership: UserGroupMembershipCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="users",
+            record_id=user_group_membership.user_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="User does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="user_groups",
+            record_id=user_group_membership.user_group_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="User group does not exist.",
+        )
+
+        created_user_group_membership_row = None
+        try:
+            created_user_group_membership_row = fetch_one(
+                session,
+                """
+                INSERT INTO user_group_memberships (id, tenant_id, user_id, user_group_id)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, user_id, user_group_id, created_at
+                """,
+                (
+                    generate_ulid(),
+                    current_user.tenant_id,
+                    user_group_membership.user_id,
+                    user_group_membership.user_group_id,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="This user is already a member of that group.",
+                foreign_key_message="User or user group does not exist.",
+            )
+
+        assert created_user_group_membership_row is not None
+        created_user_group_membership = user_group_membership_from_row(
+            created_user_group_membership_row,
+        )
+
+    return created_user_group_membership
 
 
 @app.get("/asset-models", response_model=list[AssetModelPublic])
@@ -815,10 +1257,12 @@ def list_asset_models(current_user: Annotated[UserPublic, Depends(get_current_us
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, tracking_type, created_at
+                SELECT id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
                 FROM asset_models
+                WHERE tenant_id = %s
                 ORDER BY name ASC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -829,17 +1273,48 @@ def create_asset_model(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="asset_types",
+            record_id=asset_model.asset_type_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Asset type does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="asset_manufacturers",
+            record_id=asset_model.manufacturer_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Asset manufacturer does not exist.",
+        )
+
         created_asset_model = None
         created_asset_model_row = None
         try:
             created_asset_model_row = fetch_one(
                 session,
                 """
-                INSERT INTO asset_models (id, name, tracking_type)
-                VALUES (%s, %s, %s)
-                RETURNING id, name, tracking_type, created_at
+                INSERT INTO asset_models (
+                    id,
+                    tenant_id,
+                    asset_type_id,
+                    manufacturer_id,
+                    name,
+                    tracking_type,
+                    end_of_support
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
                 """,
-                (generate_ulid(), asset_model.name.strip(), asset_model.tracking_type),
+                (
+                    generate_ulid(),
+                    current_user.tenant_id,
+                    asset_model.asset_type_id,
+                    asset_model.manufacturer_id,
+                    asset_model.name.strip(),
+                    asset_model.tracking_type,
+                    asset_model.end_of_support,
+                ),
             )
             session.commit()
         except IntegrityError as exc:
@@ -847,6 +1322,7 @@ def create_asset_model(
             raise_integrity_http_error(
                 exc,
                 unique_message="An asset model with that name already exists.",
+                foreign_key_message="Asset type or asset manufacturer does not exist.",
             )
 
         assert created_asset_model_row is not None
@@ -865,8 +1341,10 @@ def list_assets(current_user: Annotated[UserPublic, Depends(get_current_user)]):
                 """
                 SELECT id, model_id, name, serial_number, quantity, created_at
                 FROM assets
+                WHERE tenant_id = %s
                 ORDER BY created_at DESC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -882,9 +1360,9 @@ def create_asset(
             """
             SELECT tracking_type
             FROM asset_models
-            WHERE id = %s
+            WHERE id = %s AND tenant_id = %s
             """,
-            (asset.model_id,),
+            (asset.model_id, current_user.tenant_id),
         )
 
         if not asset_model:
@@ -911,12 +1389,13 @@ def create_asset(
             created_asset_row = fetch_one(
                 session,
                 """
-                INSERT INTO assets (id, model_id, name, serial_number, quantity)
-                VALUES (%s, %s, %s, %s, %s)
+                INSERT INTO assets (id, tenant_id, model_id, name, serial_number, quantity)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 RETURNING id, model_id, name, serial_number, quantity, created_at
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     asset.model_id,
                     asset.name.strip(),
                     serial_number,
@@ -948,8 +1427,10 @@ def list_asset_assignments(current_user: Annotated[UserPublic, Depends(get_curre
                 """
                 SELECT id, asset_id, person_id, location_id, start_date, end_date, created_at
                 FROM asset_assignments
+                WHERE tenant_id = %s
                 ORDER BY start_date DESC, created_at DESC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -976,19 +1457,42 @@ def create_asset_assignment(
         )
 
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="assets",
+            record_id=assignment.asset_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Asset does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="persons",
+            record_id=assignment.person_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Person does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="locations",
+            record_id=assignment.location_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Location does not exist.",
+        )
+
         created_assignment_row = None
         try:
             created_assignment_row = fetch_one(
                 session,
                 """
                 INSERT INTO asset_assignments (
-                    id, asset_id, person_id, location_id, start_date, end_date
+                    id, tenant_id, asset_id, person_id, location_id, start_date, end_date
                 )
-                VALUES (%s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 RETURNING id, asset_id, person_id, location_id, start_date, end_date, created_at
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     assignment.asset_id,
                     assignment.person_id,
                     assignment.location_id,
@@ -1029,8 +1533,10 @@ def list_asset_circulations(current_user: Annotated[UserPublic, Depends(get_curr
                     notes,
                     created_at
                 FROM asset_circulations
+                WHERE tenant_id = %s
                 ORDER BY occurred_at DESC, created_at DESC
                 """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1069,6 +1575,28 @@ def create_asset_circulation(
     occurred_at = circulation.occurred_at or datetime.now(timezone.utc)
 
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="assets",
+            record_id=circulation.asset_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Asset does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="persons",
+            record_id=circulation.person_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Person does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="locations",
+            record_id=circulation.location_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Location does not exist.",
+        )
+
         created_circulation_row = None
         try:
             created_circulation_row = fetch_one(
@@ -1076,6 +1604,7 @@ def create_asset_circulation(
                 """
                 INSERT INTO asset_circulations (
                     id,
+                    tenant_id,
                     asset_id,
                     circulation_type,
                     person_id,
@@ -1083,7 +1612,7 @@ def create_asset_circulation(
                     occurred_at,
                     notes
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING
                     id,
                     asset_id,
@@ -1096,6 +1625,7 @@ def create_asset_circulation(
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     circulation.asset_id,
                     circulation.circulation_type,
                     circulation.person_id,
@@ -1139,8 +1669,10 @@ def list_asset_repairs(current_user: Annotated[UserPublic, Depends(get_current_u
                     resolved_at,
                     created_at
                 FROM asset_repairs
+                WHERE tenant_id = %s
                 ORDER BY reported_at DESC, created_at DESC
                 """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1169,6 +1701,21 @@ def create_asset_repair(
         )
 
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="assets",
+            record_id=repair.asset_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Asset does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="locations",
+            record_id=repair.location_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Location does not exist.",
+        )
+
         created_repair_row = None
         try:
             created_repair_row = fetch_one(
@@ -1176,6 +1723,7 @@ def create_asset_repair(
                 """
                 INSERT INTO asset_repairs (
                     id,
+                    tenant_id,
                     asset_id,
                     title,
                     description,
@@ -1185,7 +1733,7 @@ def create_asset_repair(
                     reported_at,
                     resolved_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING
                     id,
                     asset_id,
@@ -1200,6 +1748,7 @@ def create_asset_repair(
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     repair.asset_id,
                     repair.title.strip(),
                     repair.description.strip() if repair.description else None,
@@ -1235,8 +1784,10 @@ def list_persons(current_user: Annotated[UserPublic, Depends(get_current_user)])
                 """
                 SELECT id, current_identity_id
                 FROM persons
+                WHERE tenant_id = %s
                 ORDER BY created_at DESC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1247,16 +1798,24 @@ def create_person(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="identities",
+            record_id=person.current_identity_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Current identity does not exist.",
+        )
+
         created_person_row = None
         try:
             created_person_row = fetch_one(
                 session,
                 """
-                INSERT INTO persons (id, current_identity_id)
-                VALUES (%s, %s)
+                INSERT INTO persons (id, tenant_id, current_identity_id)
+                VALUES (%s, %s, %s)
                 RETURNING id, current_identity_id
                 """,
-                (generate_ulid(), person.current_identity_id),
+                (generate_ulid(), current_user.tenant_id, person.current_identity_id),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1282,8 +1841,10 @@ def list_identities(current_user: Annotated[UserPublic, Depends(get_current_user
                 """
                 SELECT id, person_id, last_name, first_name, middle_name
                 FROM identities
+                WHERE tenant_id = %s
                 ORDER BY created_at DESC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1296,17 +1857,26 @@ def create_identity(
     identity_id = generate_ulid()
 
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="persons",
+            record_id=identity.person_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Person does not exist.",
+        )
+
         created_identity_row = None
         try:
             created_identity_row = fetch_one(
                 session,
                 """
-                INSERT INTO identities (id, person_id, last_name, first_name, middle_name)
-                VALUES (%s, %s, %s, %s, %s)
+                INSERT INTO identities (id, tenant_id, person_id, last_name, first_name, middle_name)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 RETURNING id, person_id, last_name, first_name, middle_name
                 """,
                 (
                     identity_id,
+                    current_user.tenant_id,
                     identity.person_id,
                     identity.last_name.strip(),
                     identity.first_name.strip(),
@@ -1318,9 +1888,9 @@ def create_identity(
                 """
                 UPDATE persons
                 SET current_identity_id = %s, updated_at = now()
-                WHERE id = %s AND current_identity_id IS NULL
+                WHERE id = %s AND tenant_id = %s AND current_identity_id IS NULL
                 """,
-                (identity_id, identity.person_id),
+                (identity_id, identity.person_id, current_user.tenant_id),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1346,8 +1916,10 @@ def list_schools(current_user: Annotated[UserPublic, Depends(get_current_user)])
                 """
                 SELECT id, name, created_at
                 FROM schools
+                WHERE tenant_id = %s
                 ORDER BY name ASC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1363,11 +1935,11 @@ def create_school(
             created_school_row = fetch_one(
                 session,
                 """
-                INSERT INTO schools (id, name)
-                VALUES (%s, %s)
+                INSERT INTO schools (id, tenant_id, name)
+                VALUES (%s, %s, %s)
                 RETURNING id, name, created_at
                 """,
-                (generate_ulid(), school.name.strip()),
+                (generate_ulid(), current_user.tenant_id, school.name.strip()),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1393,8 +1965,10 @@ def list_school_years(current_user: Annotated[UserPublic, Depends(get_current_us
                 """
                 SELECT id, name, start_date, end_date, created_at
                 FROM school_years
+                WHERE tenant_id = %s
                 ORDER BY start_date DESC, name ASC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1416,12 +1990,13 @@ def create_school_year(
             created_school_year_row = fetch_one(
                 session,
                 """
-                INSERT INTO school_years (id, name, start_date, end_date)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO school_years (id, tenant_id, name, start_date, end_date)
+                VALUES (%s, %s, %s, %s, %s)
                 RETURNING id, name, start_date, end_date, created_at
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     school_year.name.strip(),
                     school_year.start,
                     school_year.end,
@@ -1452,8 +2027,10 @@ def list_school_calendars(current_user: Annotated[UserPublic, Depends(get_curren
                 """
                 SELECT id, school_id, calendar_id, name, created_at
                 FROM school_calendars
+                WHERE tenant_id = %s
                 ORDER BY name ASC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1468,17 +2045,33 @@ def create_school_calendar(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="schools",
+            record_id=school_calendar.school_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="School does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="school_years",
+            record_id=school_calendar.calendar_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="School year does not exist.",
+        )
+
         created_school_calendar_row = None
         try:
             created_school_calendar_row = fetch_one(
                 session,
                 """
-                INSERT INTO school_calendars (id, school_id, calendar_id, name)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO school_calendars (id, tenant_id, school_id, calendar_id, name)
+                VALUES (%s, %s, %s, %s, %s)
                 RETURNING id, school_id, calendar_id, name, created_at
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     school_calendar.school_id,
                     school_calendar.calendar_id,
                     school_calendar.name.strip(),
@@ -1508,8 +2101,10 @@ def list_school_enrollments(current_user: Annotated[UserPublic, Depends(get_curr
                 """
                 SELECT id, person_id, calendar_id, created_at
                 FROM school_enrollments
+                WHERE tenant_id = %s
                 ORDER BY created_at DESC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1524,17 +2119,33 @@ def create_school_enrollment(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="persons",
+            record_id=school_enrollment.person_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Person does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="school_calendars",
+            record_id=school_enrollment.calendar_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="School calendar does not exist.",
+        )
+
         created_school_enrollment_row = None
         try:
             created_school_enrollment_row = fetch_one(
                 session,
                 """
-                INSERT INTO school_enrollments (id, person_id, calendar_id)
-                VALUES (%s, %s, %s)
+                INSERT INTO school_enrollments (id, tenant_id, person_id, calendar_id)
+                VALUES (%s, %s, %s, %s)
                 RETURNING id, person_id, calendar_id, created_at
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     school_enrollment.person_id,
                     school_enrollment.calendar_id,
                 ),
@@ -1563,8 +2174,10 @@ def list_location_types(current_user: Annotated[UserPublic, Depends(get_current_
                 """
                 SELECT id, name, created_at
                 FROM location_types
+                WHERE tenant_id = %s
                 ORDER BY name ASC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1584,11 +2197,11 @@ def create_location_type(
             created_location_type_row = fetch_one(
                 session,
                 """
-                INSERT INTO location_types (id, name)
-                VALUES (%s, %s)
+                INSERT INTO location_types (id, tenant_id, name)
+                VALUES (%s, %s, %s)
                 RETURNING id, name, created_at
                 """,
-                (generate_ulid(), location_type.name.strip()),
+                (generate_ulid(), current_user.tenant_id, location_type.name.strip()),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1614,8 +2227,10 @@ def list_locations(current_user: Annotated[UserPublic, Depends(get_current_user)
                 """
                 SELECT id, parent_id, name, type_id, created_at
                 FROM locations
+                WHERE tenant_id = %s
                 ORDER BY name ASC
-                """
+                """,
+                (current_user.tenant_id,),
             )
         ]
 
@@ -1626,17 +2241,33 @@ def create_location(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        ensure_tenant_record_exists(
+            session,
+            table="locations",
+            record_id=location.parent_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Parent location does not exist.",
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="location_types",
+            record_id=location.type_id,
+            tenant_id=current_user.tenant_id,
+            missing_message="Location type does not exist.",
+        )
+
         created_location_row = None
         try:
             created_location_row = fetch_one(
                 session,
                 """
-                INSERT INTO locations (id, parent_id, name, type_id)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO locations (id, tenant_id, parent_id, name, type_id)
+                VALUES (%s, %s, %s, %s, %s)
                 RETURNING id, parent_id, name, type_id, created_at
                 """,
                 (
                     generate_ulid(),
+                    current_user.tenant_id,
                     location.parent_id,
                     location.name.strip(),
                     location.type_id,
