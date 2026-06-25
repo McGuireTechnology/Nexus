@@ -15,8 +15,8 @@ import {
   CalendarDays,
   CalendarRange,
   ChevronRight,
-  Pin,
-  PinOff,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   UserPlus,
   UserRound,
@@ -53,6 +53,9 @@ const authMode = ref('signin')
 const token = ref('')
 const currentUser = ref(null)
 const tenants = ref([])
+const tenantScopeOptions = ref([])
+const canSelectAllTenants = ref(false)
+const selectedTenantFilter = ref('')
 const users = ref([])
 const userGroups = ref([])
 const userGroupMemberships = ref([])
@@ -69,6 +72,8 @@ const schools = ref([])
 const schoolYears = ref([])
 const schoolCalendars = ref([])
 const schoolEnrollments = ref([])
+const schoolEmployments = ref([])
+const schoolEmploymentAssignments = ref([])
 const locationTypes = ref([])
 const locations = ref([])
 const message = ref('')
@@ -82,12 +87,6 @@ const hasFinePointer = ref(window.matchMedia('(hover: hover) and (pointer: fine)
 const isCompactViewport = ref(window.matchMedia('(max-width: 1080px)').matches)
 const isAddSheetOpen = ref(false)
 const isAddSheetPinned = ref(false)
-const sidebarTooltip = reactive({
-  visible: false,
-  label: '',
-  x: 0,
-  y: 0,
-})
 
 const signInForm = reactive({
   identifier: '',
@@ -195,6 +194,19 @@ const schoolEnrollmentForm = reactive({
   calendarId: '',
 })
 
+const schoolEmploymentForm = reactive({
+  personId: '',
+  startDate: '',
+  endDate: '',
+})
+
+const schoolEmploymentAssignmentForm = reactive({
+  personId: '',
+  schoolId: '',
+  startDate: '',
+  endDate: '',
+})
+
 const userGroupForm = reactive({
   name: '',
 })
@@ -249,6 +261,8 @@ const isSchoolsPage = computed(() => currentPath.value === '/schools')
 const isSchoolYearsPage = computed(() => currentPath.value === '/school-years')
 const isSchoolCalendarsPage = computed(() => currentPath.value === '/school-calendars')
 const isSchoolEnrollmentsPage = computed(() => currentPath.value === '/school-enrollments')
+const isSchoolEmploymentsPage = computed(() => currentPath.value === '/school-employments')
+const isSchoolEmploymentAssignmentsPage = computed(() => currentPath.value === '/school-employment-assignments')
 const isLocationsPage = computed(() => currentPath.value === '/locations')
 const isLocationTypesPage = computed(() => currentPath.value === '/location-types')
 const selectedAssetModel = computed(() =>
@@ -277,6 +291,8 @@ const protectedRouteActive = computed(
     isSchoolYearsPage.value ||
     isSchoolCalendarsPage.value ||
     isSchoolEnrollmentsPage.value ||
+    isSchoolEmploymentsPage.value ||
+    isSchoolEmploymentAssignmentsPage.value ||
     isLocationsPage.value ||
     isLocationTypesPage.value,
 )
@@ -304,19 +320,6 @@ const groupedMenu = computed(() => {
         icon: LayoutDashboard,
         active: isDashboard.value,
         path: '/dashboard',
-      },
-      items: [],
-    },
-    {
-      id: 'tenants',
-      label: 'Tenants',
-      icon: Building2,
-      direct: {
-        type: 'item',
-        label: 'Tenants',
-        icon: Building2,
-        active: isTenantsPage.value,
-        path: '/tenants',
       },
       items: [],
     },
@@ -440,6 +443,20 @@ const groupedMenu = computed(() => {
           active: isSchoolEnrollmentsPage.value,
           path: '/school-enrollments',
         },
+        {
+          type: 'item',
+          label: 'Employments',
+          icon: UserPlus,
+          active: isSchoolEmploymentsPage.value,
+          path: '/school-employments',
+        },
+        {
+          type: 'item',
+          label: 'Employment Assignments',
+          icon: ClipboardList,
+          active: isSchoolEmploymentAssignmentsPage.value,
+          path: '/school-employment-assignments',
+        },
       ],
     },
     {
@@ -553,16 +570,14 @@ const addSheetTitle = computed(() => {
   if (isSchoolYearsPage.value) return 'Add school year'
   if (isSchoolCalendarsPage.value) return 'Add school calendar'
   if (isSchoolEnrollmentsPage.value) return 'Add enrollment'
+  if (isSchoolEmploymentsPage.value) return 'Add school employment'
+  if (isSchoolEmploymentAssignmentsPage.value) return 'Add school employment assignment'
   if (isUserGroupsPage.value) return 'Add user group'
   if (isUserGroupMembershipsPage.value) return 'Add user group membership'
   return ''
 })
 
 const canOpenAddSheet = computed(() => Boolean(addSheetTitle.value))
-
-function menuTooltip(label) {
-  return isSidebarCollapsed.value && !isMobileViewport.value ? label : undefined
-}
 
 function menuAriaLabel(label) {
   return sidebarLabelsHidden.value ? label : undefined
@@ -592,42 +607,12 @@ function runTopLevelGroup(group) {
   }
 }
 
-function hideMenuTooltip() {
-  sidebarTooltip.visible = false
-}
-
-function showMenuTooltip(element, label) {
-  if (!isSidebarCollapsed.value || isMobileViewport.value || !label) {
-    hideMenuTooltip()
-    return
-  }
-
-  const rect = element.getBoundingClientRect()
-  sidebarTooltip.label = label
-  sidebarTooltip.x = rect.right + 14
-  sidebarTooltip.y = rect.top + rect.height / 2
-  sidebarTooltip.visible = true
-}
-
-function updateMenuTooltipFromEvent(event) {
-  const container = event.currentTarget
-  const target = event.target.closest('.menu-item[data-tooltip]')
-
-  if (!target || !container.contains(target)) {
-    hideMenuTooltip()
-    return
-  }
-
-  showMenuTooltip(target, target.getAttribute('data-tooltip'))
-}
-
 function toggleSidebar() {
   if (isMobileViewport.value) {
     return
   }
 
   isSidebarCollapsed.value = !isSidebarCollapsed.value
-  hideMenuTooltip()
 }
 
 function openAddSheet() {
@@ -667,7 +652,6 @@ function syncViewport() {
   isMobileViewport.value = window.matchMedia('(max-width: 720px)').matches
   hasFinePointer.value = window.matchMedia('(hover: hover) and (pointer: fine)').matches
   isCompactViewport.value = window.matchMedia('(max-width: 1080px)').matches
-  hideMenuTooltip()
 
   if (isMobileViewport.value) {
     isSidebarCollapsed.value = false
@@ -724,6 +708,9 @@ function clearSessionState() {
   token.value = ''
   currentUser.value = null
   tenants.value = []
+  tenantScopeOptions.value = []
+  canSelectAllTenants.value = false
+  selectedTenantFilter.value = ''
   users.value = []
   userGroups.value = []
   userGroupMemberships.value = []
@@ -740,6 +727,8 @@ function clearSessionState() {
   schoolYears.value = []
   schoolCalendars.value = []
   schoolEnrollments.value = []
+  schoolEmployments.value = []
+  schoolEmploymentAssignments.value = []
   locationTypes.value = []
   locations.value = []
   assetModelForm.assetTypeId = ''
@@ -778,6 +767,38 @@ function authHeaders() {
     Authorization: `Bearer ${token.value}`,
   }
 }
+
+function scopedAuthHeaders({ includeTenantFilter = true } = {}) {
+  const headers = {
+    ...authHeaders(),
+  }
+
+  if (includeTenantFilter && selectedTenantFilter.value) {
+    headers['X-Tenant-Filter'] = selectedTenantFilter.value
+  }
+
+  return headers
+}
+
+const tenantFilterOptions = computed(() => {
+  const options = tenantScopeOptions.value.map((tenant) => ({
+    value: tenant.id,
+    label: tenant.name,
+  }))
+
+  if (canSelectAllTenants.value) {
+    options.unshift({
+      value: 'all',
+      label: 'All tenants',
+    })
+  }
+
+  return options
+})
+
+const selectedTenantFilterLabel = computed(() => {
+  return tenantFilterOptions.value.find((option) => option.value === selectedTenantFilter.value)?.label || 'Tenant scope'
+})
 
 function assetModelName(modelId) {
   return assetModels.value.find((assetModel) => assetModel.id === modelId)?.name || modelId
@@ -923,8 +944,9 @@ function storeSession(data) {
 async function loadCurrentUser() {
   try {
     currentUser.value = await request('/auth/me', {
-      headers: authHeaders(),
+      headers: scopedAuthHeaders({ includeTenantFilter: false }),
     })
+    await loadTenantScopeOptions()
     await loadTenants()
     await loadAssetTypes()
     await loadAssetManufacturers()
@@ -942,6 +964,8 @@ async function loadCurrentUser() {
     await loadSchoolYears()
     await loadSchoolCalendars()
     await loadSchoolEnrollments()
+    await loadSchoolEmployments()
+    await loadSchoolEmploymentAssignments()
     await loadLocationTypes()
     await loadLocations()
 
@@ -957,11 +981,78 @@ async function loadCurrentUser() {
   }
 }
 
+async function loadTenantScopeOptions() {
+  if (!currentUser.value) return
+
+  const data = await request('/auth/tenant-scope', {
+    headers: scopedAuthHeaders({ includeTenantFilter: false }),
+  })
+
+  tenantScopeOptions.value = data.tenants || []
+  canSelectAllTenants.value = Boolean(data.can_select_all)
+
+  const tenantIds = new Set(tenantScopeOptions.value.map((tenant) => tenant.id))
+
+  if (!selectedTenantFilter.value) {
+    if (tenantIds.has(currentUser.value.tenant_id)) {
+      selectedTenantFilter.value = currentUser.value.tenant_id
+    } else if (tenantScopeOptions.value.length > 0) {
+      selectedTenantFilter.value = tenantScopeOptions.value[0].id
+    }
+  }
+
+  if (selectedTenantFilter.value === 'all' && !canSelectAllTenants.value) {
+    selectedTenantFilter.value = ''
+    return
+  }
+
+  if (selectedTenantFilter.value && selectedTenantFilter.value !== 'all' && !tenantIds.has(selectedTenantFilter.value)) {
+    selectedTenantFilter.value = ''
+  }
+}
+
+async function handleTenantFilterChange(nextTenantFilter = selectedTenantFilter.value) {
+  if (!currentUser.value) return
+
+  selectedTenantFilter.value = nextTenantFilter
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await loadTenants()
+    await loadAssetTypes()
+    await loadAssetManufacturers()
+    await loadUsers()
+    await loadUserGroups()
+    await loadUserGroupMemberships()
+    await loadAssetModels()
+    await loadAssets()
+    await loadAssetAssignments()
+    await loadAssetCirculations()
+    await loadAssetRepairs()
+    await loadPersons()
+    await loadIdentities()
+    await loadSchools()
+    await loadSchoolYears()
+    await loadSchoolCalendars()
+    await loadSchoolEnrollments()
+    await loadSchoolEmployments()
+    await loadSchoolEmploymentAssignments()
+    await loadLocationTypes()
+    await loadLocations()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 async function loadUsers() {
   if (!currentUser.value) return
 
   users.value = await request('/users', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!userGroupMembershipForm.userId && users.value.length > 0) {
@@ -973,7 +1064,7 @@ async function loadUserGroups() {
   if (!currentUser.value) return
 
   userGroups.value = await request('/user-groups', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!userGroupMembershipForm.userGroupId && userGroups.value.length > 0) {
@@ -985,7 +1076,7 @@ async function loadUserGroupMemberships() {
   if (!currentUser.value) return
 
   userGroupMemberships.value = await request('/user-group-memberships', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -993,7 +1084,7 @@ async function loadAssetManufacturers() {
   if (!currentUser.value) return
 
   assetManufacturers.value = await request('/asset-manufacturers', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!assetModelForm.manufacturerId && assetManufacturers.value.length > 0) {
@@ -1005,7 +1096,7 @@ async function loadAssetTypes() {
   if (!currentUser.value) return
 
   assetTypes.value = await request('/asset-types', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!assetModelForm.assetTypeId && assetTypes.value.length > 0) {
@@ -1017,7 +1108,7 @@ async function loadTenants() {
   if (!currentUser.value) return
 
   tenants.value = await request('/tenants', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -1025,7 +1116,7 @@ async function loadAssets() {
   if (!currentUser.value) return
 
   assets.value = await request('/assets', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!assetAssignmentForm.assetId && assets.value.length > 0) {
@@ -1045,7 +1136,7 @@ async function loadAssetModels() {
   if (!currentUser.value) return
 
   assetModels.value = await request('/asset-models', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!assetForm.modelId && assetModels.value.length > 0) {
@@ -1065,7 +1156,7 @@ async function loadPersons() {
   if (!currentUser.value) return
 
   persons.value = await request('/persons', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!identityForm.personId && persons.value.length > 0) {
@@ -1074,6 +1165,14 @@ async function loadPersons() {
 
   if (!schoolEnrollmentForm.personId && persons.value.length > 0) {
     schoolEnrollmentForm.personId = persons.value[0].id
+  }
+
+  if (!schoolEmploymentForm.personId && persons.value.length > 0) {
+    schoolEmploymentForm.personId = persons.value[0].id
+  }
+
+  if (!schoolEmploymentAssignmentForm.personId && persons.value.length > 0) {
+    schoolEmploymentAssignmentForm.personId = persons.value[0].id
   }
 
   if (!assetAssignmentForm.personId && persons.value.length > 0) {
@@ -1089,7 +1188,7 @@ async function loadIdentities() {
   if (!currentUser.value) return
 
   identities.value = await request('/identities', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -1097,11 +1196,15 @@ async function loadSchools() {
   if (!currentUser.value) return
 
   schools.value = await request('/schools', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!schoolCalendarForm.schoolId && schools.value.length > 0) {
     schoolCalendarForm.schoolId = schools.value[0].id
+  }
+
+  if (!schoolEmploymentAssignmentForm.schoolId && schools.value.length > 0) {
+    schoolEmploymentAssignmentForm.schoolId = schools.value[0].id
   }
 }
 
@@ -1109,7 +1212,7 @@ async function loadSchoolYears() {
   if (!currentUser.value) return
 
   schoolYears.value = await request('/school-years', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!schoolCalendarForm.calendarId && schoolYears.value.length > 0) {
@@ -1121,7 +1224,7 @@ async function loadSchoolCalendars() {
   if (!currentUser.value) return
 
   schoolCalendars.value = await request('/school-calendars', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!schoolEnrollmentForm.calendarId && schoolCalendars.value.length > 0) {
@@ -1133,7 +1236,23 @@ async function loadSchoolEnrollments() {
   if (!currentUser.value) return
 
   schoolEnrollments.value = await request('/school-enrollments', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
+  })
+}
+
+async function loadSchoolEmployments() {
+  if (!currentUser.value) return
+
+  schoolEmployments.value = await request('/school-employments', {
+    headers: scopedAuthHeaders(),
+  })
+}
+
+async function loadSchoolEmploymentAssignments() {
+  if (!currentUser.value) return
+
+  schoolEmploymentAssignments.value = await request('/school-employment-assignments', {
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -1141,7 +1260,7 @@ async function loadLocationTypes() {
   if (!currentUser.value) return
 
   locationTypes.value = await request('/location-types', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!locationForm.typeId && locationTypes.value.length > 0) {
@@ -1153,7 +1272,7 @@ async function loadLocations() {
   if (!currentUser.value) return
 
   locations.value = await request('/locations', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 
   if (!assetAssignmentForm.locationId && locations.value.length > 0) {
@@ -1169,7 +1288,7 @@ async function loadAssetAssignments() {
   if (!currentUser.value) return
 
   assetAssignments.value = await request('/asset-assignments', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -1177,7 +1296,7 @@ async function loadAssetCirculations() {
   if (!currentUser.value) return
 
   assetCirculations.value = await request('/asset-circulations', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -1185,7 +1304,7 @@ async function loadAssetRepairs() {
   if (!currentUser.value) return
 
   assetRepairs.value = await request('/asset-repairs', {
-    headers: authHeaders(),
+    headers: scopedAuthHeaders(),
   })
 }
 
@@ -1208,6 +1327,7 @@ async function signIn() {
 
     storeSession(data)
     signInForm.password = ''
+    await loadTenantScopeOptions()
     await loadTenants()
     await loadUsers()
     await loadAssetTypes()
@@ -1225,6 +1345,8 @@ async function signIn() {
     await loadSchoolYears()
     await loadSchoolCalendars()
     await loadSchoolEnrollments()
+    await loadSchoolEmployments()
+    await loadSchoolEmploymentAssignments()
     await loadLocationTypes()
     await loadLocations()
   } catch (error) {
@@ -1249,6 +1371,7 @@ async function signUp() {
 
     storeSession(data)
     signUpForm.password = ''
+    await loadTenantScopeOptions()
     await loadTenants()
     await loadAssetTypes()
     await loadAssetManufacturers()
@@ -1266,6 +1389,8 @@ async function signUp() {
     await loadSchoolYears()
     await loadSchoolCalendars()
     await loadSchoolEnrollments()
+    await loadSchoolEmployments()
+    await loadSchoolEmploymentAssignments()
     await loadLocationTypes()
     await loadLocations()
   } catch (error) {
@@ -1601,7 +1726,7 @@ async function createSchool() {
     const createdSchool = await request('/schools', {
       method: 'POST',
       headers: {
-        ...authHeaders(),
+        ...scopedAuthHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1627,7 +1752,7 @@ async function createSchoolYear() {
     const createdSchoolYear = await request('/school-years', {
       method: 'POST',
       headers: {
-        ...authHeaders(),
+        ...scopedAuthHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1657,7 +1782,7 @@ async function createSchoolCalendar() {
     const createdSchoolCalendar = await request('/school-calendars', {
       method: 'POST',
       headers: {
-        ...authHeaders(),
+        ...scopedAuthHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1685,7 +1810,7 @@ async function createSchoolEnrollment() {
     await request('/school-enrollments', {
       method: 'POST',
       headers: {
-        ...authHeaders(),
+        ...scopedAuthHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1695,6 +1820,63 @@ async function createSchoolEnrollment() {
     })
 
     await loadSchoolEnrollments()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createSchoolEmployment() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/school-employments', {
+      method: 'POST',
+      headers: {
+        ...scopedAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        person_id: schoolEmploymentForm.personId,
+        start_date: schoolEmploymentForm.startDate,
+        end_date: schoolEmploymentForm.endDate || null,
+      }),
+    })
+
+    schoolEmploymentForm.startDate = ''
+    schoolEmploymentForm.endDate = ''
+    await loadSchoolEmployments()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createSchoolEmploymentAssignment() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request('/school-employment-assignments', {
+      method: 'POST',
+      headers: {
+        ...scopedAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        person_id: schoolEmploymentAssignmentForm.personId,
+        school_id: schoolEmploymentAssignmentForm.schoolId,
+        start_date: schoolEmploymentAssignmentForm.startDate,
+        end_date: schoolEmploymentAssignmentForm.endDate || null,
+      }),
+    })
+
+    schoolEmploymentAssignmentForm.startDate = ''
+    schoolEmploymentAssignmentForm.endDate = ''
+    await loadSchoolEmploymentAssignments()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1887,11 +2069,6 @@ onUnmounted(() => {
         <nav
           class="menu-nav"
           :class="{ 'menu-nav--grouped': showDesktopGroupedMenu }"
-          @mouseover="updateMenuTooltipFromEvent"
-          @focusin="updateMenuTooltipFromEvent"
-          @mouseleave="hideMenuTooltip"
-          @focusout="hideMenuTooltip"
-          @scroll.passive="hideMenuTooltip"
         >
           <div class="menu-nav-scroll">
             <template v-if="showDesktopGroupedMenu">
@@ -1900,7 +2077,6 @@ onUnmounted(() => {
                   class="menu-item menu-item--top-level"
                   :class="{ active: group.active }"
                   type="button"
-                  :data-tooltip="menuTooltip(group.label)"
                   :aria-label="menuAriaLabel(group.label)"
                   :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
                   @click="runTopLevelGroup(group)"
@@ -1927,7 +2103,6 @@ onUnmounted(() => {
                       class="menu-item menu-item--submenu"
                       :class="{ active: item.active }"
                       type="button"
-                      :data-tooltip="menuTooltip(item.label)"
                       :aria-label="menuAriaLabel(item.label)"
                       @click="runGroupedMenuItem(item)"
                     >
@@ -1946,7 +2121,6 @@ onUnmounted(() => {
                 class="menu-item"
                 :class="{ active: item.active }"
                 type="button"
-                :data-tooltip="menuTooltip(item.label)"
                 :aria-label="menuAriaLabel(item.label)"
                 @click="runGroupedMenuItem(item)"
               >
@@ -1957,51 +2131,90 @@ onUnmounted(() => {
           </div>
         </nav>
 
-        <div
-          class="menu-footer"
-          @mouseover="updateMenuTooltipFromEvent"
-          @focusin="updateMenuTooltipFromEvent"
-          @mouseleave="hideMenuTooltip"
-          @focusout="hideMenuTooltip"
-        >
+        <div class="menu-footer">
           <div v-if="currentUser" class="menu-user">
-            <strong>{{ currentUser.username }}</strong>
-            <span>{{ currentUser.email }}</span>
+            <div v-if="tenantFilterOptions.length > 0" class="menu-item-group menu-item-group--footer">
+              <button
+                class="menu-item menu-item--footer-menu"
+                :class="{ active: false }"
+                type="button"
+                :disabled="isLoading"
+              >
+                <Building2 class="menu-icon" />
+                <div class="menu-footer-trigger-copy">
+                  <strong>Tenants</strong>
+                  <span class="menu-footer-trigger-value">{{ selectedTenantFilterLabel }}</span>
+                </div>
+                <ChevronRight class="menu-caret-icon" aria-hidden="true" />
+              </button>
+
+              <div class="menu-popout menu-popout--footer" role="menu" aria-label="Tenant filter menu">
+                <div class="menu-popout-header-group">
+                  <p class="menu-popout-header">Tenants</p>
+                  <p class="menu-popout-caption">Manage tenants and choose what tenant data the app loads.</p>
+                </div>
+                <button
+                  class="menu-item menu-item--submenu menu-item--footer-option"
+                  :class="{ active: isTenantsPage }"
+                  type="button"
+                  @click="pushPath('/tenants')"
+                >
+                  <span>Manage tenants</span>
+                </button>
+                <button
+                  v-for="option in tenantFilterOptions"
+                  :key="option.value"
+                  class="menu-item menu-item--submenu menu-item--footer-option"
+                  :class="{ active: option.value === selectedTenantFilter }"
+                  type="button"
+                  @click="handleTenantFilterChange(option.value)"
+                >
+                  <span>{{ option.label }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="menu-item-group menu-item-group--footer">
+              <button class="menu-item menu-item--footer-menu" type="button">
+                <UserRound class="menu-icon" />
+                <div class="menu-footer-trigger-copy">
+                  <strong>User</strong>
+                  <span class="menu-footer-trigger-value">{{ currentUser.username }}</span>
+                </div>
+                <ChevronRight class="menu-caret-icon" aria-hidden="true" />
+              </button>
+
+              <div class="menu-popout menu-popout--footer" role="menu" aria-label="User menu">
+                <div class="menu-popout-header-group">
+                  <p class="menu-popout-header">User</p>
+                  <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
+                </div>
+                <button
+                  class="menu-item menu-item--submenu menu-item--danger"
+                  type="button"
+                  @click="signOut"
+                >
+                  <LogOut class="menu-icon" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </div>
           </div>
           <div class="menu-footer-actions">
-            <button
-              class="menu-item menu-item--danger menu-item--signout"
-              type="button"
-              :data-tooltip="menuTooltip('Sign out')"
-              :aria-label="menuAriaLabel('Sign out')"
-              @click="signOut"
-            >
-              <LogOut class="menu-icon" />
-              <span>Sign out</span>
-            </button>
+            <span class="app-version">{{ APP_VERSION }}</span>
             <button
               class="menu-collapse-toggle"
               type="button"
-              :aria-label="isSidebarCollapsed ? 'Pin sidebar' : 'Unpin sidebar'"
-              :title="isSidebarCollapsed ? 'Pin sidebar' : 'Unpin sidebar'"
+              :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+              :title="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
               @click="toggleSidebar"
             >
-              <PinOff v-if="isSidebarCollapsed" class="menu-collapse-icon" />
-              <Pin v-else class="menu-collapse-icon" />
+              <PanelLeftOpen v-if="isSidebarCollapsed" class="menu-collapse-icon" />
+              <PanelLeftClose v-else class="menu-collapse-icon" />
             </button>
           </div>
-          <span class="app-version">{{ APP_VERSION }}</span>
         </div>
       </aside>
-
-      <div
-        v-if="sidebarTooltip.visible"
-        class="menu-tooltip-overlay"
-        :style="{ left: `${sidebarTooltip.x}px`, top: `${sidebarTooltip.y}px` }"
-        role="tooltip"
-      >
-        {{ sidebarTooltip.label }}
-      </div>
 
       <div
         v-if="isAddSheetOpen && canOpenAddSheet && !isAddSheetPinned"
@@ -2019,8 +2232,8 @@ onUnmounted(() => {
           :title="isAddSheetPinned ? 'Unpin add panel' : 'Pin add panel'"
           @click="toggleAddSheetPinned"
         >
-          <Pin v-if="isAddSheetPinned" class="add-sheet-pin-icon" />
-          <PinOff v-else class="add-sheet-pin-icon" />
+          <PanelLeftClose v-if="isAddSheetPinned" class="add-sheet-pin-icon" />
+          <PanelLeftOpen v-else class="add-sheet-pin-icon" />
         </button>
       </div>
 
@@ -3758,6 +3971,210 @@ onUnmounted(() => {
             </section>
           </section>
 
+          <section v-else-if="isSchoolEmploymentsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Census Edu module</p>
+                <h1>School Employments</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="School employments">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add school employment</CardTitle>
+                  <CardDescription>Make a person an employee in this tenant.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createSchoolEmployment)">
+                    <Label>
+                      Person
+                      <select
+                        v-model="schoolEmploymentForm.personId"
+                        class="select-control"
+                        required
+                        :disabled="persons.length === 0"
+                      >
+                        <option value="" disabled>Select a person</option>
+                        <option v-for="person in persons" :key="person.id" :value="person.id">
+                          {{ person.id }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Start date
+                      <Input v-model="schoolEmploymentForm.startDate" required type="date" />
+                    </Label>
+
+                    <Label>
+                      End date
+                      <Input v-model="schoolEmploymentForm.endDate" type="date" />
+                    </Label>
+
+                    <Button
+                      :disabled="isLoading || persons.length === 0"
+                      type="submit"
+                    >
+                      Add employment
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>School employments</CardTitle>
+                  <CardDescription>{{ schoolEmployments.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Person ID</TableHead>
+                        <TableHead>Start date</TableHead>
+                        <TableHead>End date</TableHead>
+                        <TableHead>ID</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="schoolEmployment in schoolEmployments" :key="schoolEmployment.id">
+                        <TableCell>{{ schoolEmployment.person_id }}</TableCell>
+                        <TableCell>{{ schoolEmployment.start_date }}</TableCell>
+                        <TableCell>{{ schoolEmployment.end_date || 'Active' }}</TableCell>
+                        <TableCell>{{ schoolEmployment.id }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="schoolEmployments.length === 0">
+                        <TableCell colspan="4">No school employments yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
+          <section v-else-if="isSchoolEmploymentAssignmentsPage" class="workspace">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Census Edu module</p>
+                <h1>School Employment Assignments</h1>
+              </div>
+              <div class="topbar-actions">
+                <Button type="button" @click="openAddSheet">
+                  <Plus class="topbar-action-icon" />
+                  Add
+                </Button>
+              </div>
+            </header>
+
+            <section class="management-view" aria-label="School employment assignments">
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add school employment assignment</CardTitle>
+                  <CardDescription>Assign an employed person to a school.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createSchoolEmploymentAssignment)">
+                    <Label>
+                      Person
+                      <select
+                        v-model="schoolEmploymentAssignmentForm.personId"
+                        class="select-control"
+                        required
+                        :disabled="persons.length === 0"
+                      >
+                        <option value="" disabled>Select a person</option>
+                        <option v-for="person in persons" :key="person.id" :value="person.id">
+                          {{ person.id }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      School
+                      <select
+                        v-model="schoolEmploymentAssignmentForm.schoolId"
+                        class="select-control"
+                        required
+                        :disabled="schools.length === 0"
+                      >
+                        <option value="" disabled>Select a school</option>
+                        <option v-for="school in schools" :key="school.id" :value="school.id">
+                          {{ school.name }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Start date
+                      <Input v-model="schoolEmploymentAssignmentForm.startDate" required type="date" />
+                    </Label>
+
+                    <Label>
+                      End date
+                      <Input v-model="schoolEmploymentAssignmentForm.endDate" type="date" />
+                    </Label>
+
+                    <Button
+                      :disabled="isLoading || persons.length === 0 || schools.length === 0"
+                      type="submit"
+                    >
+                      Add assignment
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>School employment assignments</CardTitle>
+                  <CardDescription>{{ schoolEmploymentAssignments.length }} tracked records</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Person ID</TableHead>
+                        <TableHead>School</TableHead>
+                        <TableHead>Start date</TableHead>
+                        <TableHead>End date</TableHead>
+                        <TableHead>ID</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow
+                        v-for="schoolEmploymentAssignment in schoolEmploymentAssignments"
+                        :key="schoolEmploymentAssignment.id"
+                      >
+                        <TableCell>{{ schoolEmploymentAssignment.person_id }}</TableCell>
+                        <TableCell>{{ schoolName(schoolEmploymentAssignment.school_id) }}</TableCell>
+                        <TableCell>{{ schoolEmploymentAssignment.start_date }}</TableCell>
+                        <TableCell>{{ schoolEmploymentAssignment.end_date || 'Active' }}</TableCell>
+                        <TableCell>{{ schoolEmploymentAssignment.id }}</TableCell>
+                      </TableRow>
+                      <TableRow v-if="schoolEmploymentAssignments.length === 0">
+                        <TableCell colspan="5">No school employment assignments yet.</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </section>
+          </section>
+
           <section v-else-if="isTenantsPage" class="workspace">
             <header class="topbar">
               <div>
@@ -3811,25 +4228,27 @@ onUnmounted(() => {
                   <CardDescription>{{ tenants.length }} visible record(s)</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="tenant in tenants" :key="tenant.id">
-                        <TableCell>{{ tenant.name }}</TableCell>
-                        <TableCell>{{ tenant.id }}</TableCell>
-                        <TableCell>{{ formatDate(tenant.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="tenants.length === 0">
-                        <TableCell colspan="3">No tenant records available.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="tenants.length === 0" class="record-empty-state">
+                    No tenant records available.
+                  </div>
+                  <div v-else class="tenant-cards-grid">
+                    <Card v-for="tenant in tenants" :key="tenant.id" class="tenant-record-card">
+                      <CardHeader class="tenant-record-card__header">
+                        <CardTitle class="tenant-record-card__title">{{ tenant.name }}</CardTitle>
+                        <CardDescription class="tenant-record-card__meta">
+                          Created {{ formatDate(tenant.created_at) }}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent class="tenant-record-card__body">
+                        <dl class="tenant-record-card__details">
+                          <div class="tenant-record-card__detail">
+                            <dt>Tenant ID</dt>
+                            <dd>{{ tenant.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>

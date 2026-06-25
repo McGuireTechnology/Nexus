@@ -59,3 +59,12 @@ Assets domain restructuring. Replace legacy asset transactions with first-class 
 ![Created](https://img.shields.io/badge/Created-2026--06--25-4b5563)
 
 Users module expansion. Added first-class User Groups and User Group Membership management across database schema, backend APIs, and frontend workflows.
+
+### Tenant-scoped write consistency and schema documentation
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--25-4b5563)
+
+Tenant consistency and docs expansion. Ensured school-domain create flows honor selected tenant scope, corrected tenant assignment drift for seeded records, and published comprehensive per-table schema documentation.

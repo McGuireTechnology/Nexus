@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
@@ -63,7 +63,19 @@ AUTH_COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "false").strip().lower() in
     "yes",
     "on",
 }
-AUTH_COOKIE_SAMESITE = os.getenv("AUTH_COOKIE_SAMESITE", "lax")
+AUTH_COOKIE_SAMESITE = cast(
+    Literal["lax", "strict", "none"],
+    (
+        os.getenv("AUTH_COOKIE_SAMESITE", "lax").strip().lower()
+        if os.getenv("AUTH_COOKIE_SAMESITE", "lax").strip().lower() in {"lax", "strict", "none"}
+        else "lax"
+    ),
+)
+
+TENANT_ADMINS_GROUP_NAME = "Tenant Admins"
+TENANT_USERS_GROUP_NAME = "Tenant Users"
+ROOT_TENANT_ID = "00000000000000000000000000"
+ROOT_TENANT_NAME = "Root Tenant"
 
 password_hash = PasswordHash((Argon2Hasher(),))
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
@@ -108,6 +120,7 @@ class UserGroupCreate(BaseModel):
 
 class UserGroupPublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     created_at: datetime
 
@@ -119,6 +132,7 @@ class UserGroupMembershipCreate(BaseModel):
 
 class UserGroupMembershipPublic(BaseModel):
     id: str
+    tenant_id: str
     user_id: str
     user_group_id: str
     created_at: datetime
@@ -131,7 +145,19 @@ class TenantCreate(BaseModel):
 class TenantPublic(BaseModel):
     id: str
     name: str
+    tenant_admin_group_id: str
+    tenant_users_group_id: str
     created_at: datetime
+
+
+class TenantScopeOption(BaseModel):
+    id: str
+    name: str
+
+
+class TenantScopePublic(BaseModel):
+    tenants: list[TenantScopeOption]
+    can_select_all: bool
 
 
 class AssetManufacturerCreate(BaseModel):
@@ -140,6 +166,7 @@ class AssetManufacturerCreate(BaseModel):
 
 class AssetManufacturerPublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     created_at: datetime
 
@@ -151,6 +178,7 @@ class AssetTypeCreate(BaseModel):
 
 class AssetTypePublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     end_of_support_label: str | None = None
     created_at: datetime
@@ -166,6 +194,7 @@ class AssetModelCreate(BaseModel):
 
 class AssetModelPublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     tracking_type: str
     asset_type_id: str
@@ -183,6 +212,7 @@ class AssetCreate(BaseModel):
 
 class AssetPublic(BaseModel):
     id: str
+    tenant_id: str
     model_id: str
     name: str
     serial_number: str | None = None
@@ -200,6 +230,7 @@ class AssetAssignmentCreate(BaseModel):
 
 class AssetAssignmentPublic(BaseModel):
     id: str
+    tenant_id: str
     asset_id: str
     person_id: str | None = None
     location_id: str | None = None
@@ -228,6 +259,7 @@ class AssetCirculationCreate(BaseModel):
 
 class AssetCirculationPublic(BaseModel):
     id: str
+    tenant_id: str
     asset_id: str
     circulation_type: str
     person_id: str | None = None
@@ -254,6 +286,7 @@ class AssetRepairCreate(BaseModel):
 
 class AssetRepairPublic(BaseModel):
     id: str
+    tenant_id: str
     asset_id: str
     title: str
     description: str | None = None
@@ -271,6 +304,7 @@ class PersonCreate(BaseModel):
 
 class PersonPublic(BaseModel):
     id: str
+    tenant_id: str
     current_identity_id: str | None = None
 
 
@@ -283,6 +317,7 @@ class IdentityCreate(BaseModel):
 
 class IdentityPublic(BaseModel):
     id: str
+    tenant_id: str
     person_id: str
     last_name: str
     first_name: str
@@ -295,6 +330,7 @@ class SchoolCreate(BaseModel):
 
 class SchoolPublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     created_at: datetime
 
@@ -307,6 +343,7 @@ class SchoolYearCreate(BaseModel):
 
 class SchoolYearPublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     start: date
     end: date
@@ -321,6 +358,7 @@ class SchoolCalendarCreate(BaseModel):
 
 class SchoolCalendarPublic(BaseModel):
     id: str
+    tenant_id: str
     school_id: str
     calendar_id: str
     name: str
@@ -334,8 +372,41 @@ class SchoolEnrollmentCreate(BaseModel):
 
 class SchoolEnrollmentPublic(BaseModel):
     id: str
+    tenant_id: str
     person_id: str
     calendar_id: str
+    created_at: datetime
+
+
+class SchoolEmploymentCreate(BaseModel):
+    person_id: str = Field(min_length=26, max_length=26)
+    start_date: date
+    end_date: date | None = None
+
+
+class SchoolEmploymentPublic(BaseModel):
+    id: str
+    tenant_id: str
+    person_id: str
+    start_date: date
+    end_date: date | None = None
+    created_at: datetime
+
+
+class SchoolEmploymentAssignmentCreate(BaseModel):
+    person_id: str = Field(min_length=26, max_length=26)
+    school_id: str = Field(min_length=26, max_length=26)
+    start_date: date
+    end_date: date | None = None
+
+
+class SchoolEmploymentAssignmentPublic(BaseModel):
+    id: str
+    tenant_id: str
+    person_id: str
+    school_id: str
+    start_date: date
+    end_date: date | None = None
     created_at: datetime
 
 
@@ -345,6 +416,7 @@ class LocationTypeCreate(BaseModel):
 
 class LocationTypePublic(BaseModel):
     id: str
+    tenant_id: str
     name: str
     created_at: datetime
 
@@ -357,6 +429,7 @@ class LocationCreate(BaseModel):
 
 class LocationPublic(BaseModel):
     id: str
+    tenant_id: str
     parent_id: str | None = None
     name: str
     type_id: str
@@ -486,6 +559,259 @@ def ensure_tenant_record_exists(
         )
 
 
+def ensure_tenant_default_groups(session: Session, tenant_id: str) -> tuple[str, str]:
+    tenant_admin_group = fetch_one(
+        session,
+        """
+        SELECT id
+        FROM user_groups
+        WHERE tenant_id = %s AND name = %s
+        """,
+        (tenant_id, TENANT_ADMINS_GROUP_NAME),
+    )
+
+    if not tenant_admin_group:
+        tenant_admin_group = fetch_one(
+            session,
+            """
+            INSERT INTO user_groups (id, tenant_id, name)
+            VALUES (%s, %s, %s)
+            RETURNING id
+            """,
+            (generate_ulid(), tenant_id, TENANT_ADMINS_GROUP_NAME),
+        )
+
+    tenant_users_group = fetch_one(
+        session,
+        """
+        SELECT id
+        FROM user_groups
+        WHERE tenant_id = %s AND name = %s
+        """,
+        (tenant_id, TENANT_USERS_GROUP_NAME),
+    )
+
+    if not tenant_users_group:
+        tenant_users_group = fetch_one(
+            session,
+            """
+            INSERT INTO user_groups (id, tenant_id, name)
+            VALUES (%s, %s, %s)
+            RETURNING id
+            """,
+            (generate_ulid(), tenant_id, TENANT_USERS_GROUP_NAME),
+        )
+
+    assert tenant_admin_group is not None
+    assert tenant_users_group is not None
+
+    execute_sql(
+        session,
+        """
+        UPDATE tenants
+        SET tenant_admin_group_id = %s,
+            tenant_users_group_id = %s,
+            updated_at = now()
+        WHERE id = %s
+        """,
+        (tenant_admin_group["id"], tenant_users_group["id"], tenant_id),
+    )
+
+    return str(tenant_admin_group["id"]), str(tenant_users_group["id"])
+
+
+def ensure_user_membership(
+    session: Session,
+    *,
+    tenant_id: str,
+    user_id: str,
+    user_group_id: str,
+) -> None:
+    execute_sql(
+        session,
+        """
+        INSERT INTO user_group_memberships (id, tenant_id, user_id, user_group_id)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (tenant_id, user_group_id, user_id) DO NOTHING
+        """,
+        (generate_ulid(), tenant_id, user_id, user_group_id),
+    )
+
+
+def resolve_accessible_tenant_ids(session: Session, current_user: UserPublic) -> list[str]:
+    root_membership = fetch_one(
+        session,
+        """
+        SELECT EXISTS(
+            SELECT 1
+            FROM user_group_memberships m
+            JOIN user_groups g
+                ON g.id = m.user_group_id
+               AND g.tenant_id = m.tenant_id
+            WHERE m.user_id = %s
+              AND m.tenant_id = %s
+              AND g.name IN (%s, %s)
+        ) AS is_root_member
+        """,
+        (
+            current_user.id,
+            ROOT_TENANT_ID,
+            TENANT_ADMINS_GROUP_NAME,
+            TENANT_USERS_GROUP_NAME,
+        ),
+    )
+
+    if root_membership and root_membership["is_root_member"]:
+        rows = fetch_all(
+            session,
+            """
+            SELECT id
+            FROM tenants
+            ORDER BY created_at DESC
+            """,
+        )
+        return [str(row["id"]) for row in rows]
+
+    membership_rows = fetch_all(
+        session,
+        """
+        SELECT DISTINCT m.tenant_id
+        FROM user_group_memberships m
+        JOIN user_groups g
+            ON g.id = m.user_group_id
+           AND g.tenant_id = m.tenant_id
+        WHERE m.user_id = %s
+          AND g.name IN (%s, %s)
+        """,
+        (current_user.id, TENANT_ADMINS_GROUP_NAME, TENANT_USERS_GROUP_NAME),
+    )
+
+    tenant_ids = [str(row["tenant_id"]) for row in membership_rows]
+
+    if current_user.tenant_id not in tenant_ids:
+        tenant_ids.append(current_user.tenant_id)
+
+    return tenant_ids
+
+
+def resolve_tenant_scope_ids(
+    session: Session,
+    request: Request,
+    current_user: UserPublic,
+) -> list[str]:
+    accessible_tenant_ids = resolve_accessible_tenant_ids(session, current_user)
+
+    if not accessible_tenant_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tenant access is configured for this user.",
+        )
+
+    requested_scope = request.headers.get("X-Tenant-Filter", "").strip()
+
+    if not requested_scope:
+        if current_user.tenant_id in accessible_tenant_ids:
+            return [current_user.tenant_id]
+
+        return [accessible_tenant_ids[0]]
+
+    if requested_scope.lower() == "all":
+        if len(accessible_tenant_ids) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="All-tenant scope requires access to multiple tenants.",
+            )
+
+        return accessible_tenant_ids
+
+    if requested_scope not in accessible_tenant_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requested tenant filter is not allowed.",
+        )
+
+    return [requested_scope]
+
+
+def resolve_tenant_write_id(
+    session: Session,
+    request: Request,
+    current_user: UserPublic,
+) -> str:
+    tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+
+    if len(tenant_scope_ids) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Select a specific tenant filter before creating records.",
+        )
+
+    return tenant_scope_ids[0]
+
+
+def ensure_tenant_admin_access(
+    session: Session,
+    *,
+    current_user: UserPublic,
+    tenant_id: str,
+) -> None:
+    root_admin_membership = fetch_one(
+        session,
+        """
+        SELECT EXISTS(
+            SELECT 1
+            FROM user_group_memberships m
+            JOIN user_groups g
+              ON g.id = m.user_group_id
+             AND g.tenant_id = m.tenant_id
+            WHERE m.user_id = %s
+              AND m.tenant_id = %s
+              AND g.name = %s
+        ) AS is_root_admin
+        """,
+        (current_user.id, ROOT_TENANT_ID, TENANT_ADMINS_GROUP_NAME),
+    )
+
+    if root_admin_membership and root_admin_membership["is_root_admin"]:
+        return
+
+    tenant_row = fetch_one(
+        session,
+        """
+        SELECT tenant_admin_group_id
+        FROM tenants
+        WHERE id = %s
+        """,
+        (tenant_id,),
+    )
+
+    if not tenant_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant does not exist.",
+        )
+
+    tenant_admin_membership = fetch_one(
+        session,
+        """
+        SELECT EXISTS(
+            SELECT 1
+            FROM user_group_memberships
+            WHERE tenant_id = %s
+              AND user_id = %s
+              AND user_group_id = %s
+        ) AS is_tenant_admin
+        """,
+        (tenant_id, current_user.id, tenant_row["tenant_admin_group_id"]),
+    )
+
+    if not tenant_admin_membership or not tenant_admin_membership["is_tenant_admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tenant admin access is required for the selected tenant.",
+        )
+
+
 def user_from_row(row: Mapping[str, Any]) -> UserPublic:
     return UserPublic(
         id=str(row["id"]),
@@ -500,6 +826,7 @@ def user_from_row(row: Mapping[str, Any]) -> UserPublic:
 def user_group_from_row(row: Mapping[str, Any]) -> UserGroupPublic:
     return UserGroupPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         created_at=row["created_at"],
     )
@@ -508,6 +835,7 @@ def user_group_from_row(row: Mapping[str, Any]) -> UserGroupPublic:
 def user_group_membership_from_row(row: Mapping[str, Any]) -> UserGroupMembershipPublic:
     return UserGroupMembershipPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         user_id=str(row["user_id"]),
         user_group_id=str(row["user_group_id"]),
         created_at=row["created_at"],
@@ -518,6 +846,8 @@ def tenant_from_row(row: Mapping[str, Any]) -> TenantPublic:
     return TenantPublic(
         id=str(row["id"]),
         name=row["name"],
+        tenant_admin_group_id=str(row["tenant_admin_group_id"]),
+        tenant_users_group_id=str(row["tenant_users_group_id"]),
         created_at=row["created_at"],
     )
 
@@ -525,6 +855,7 @@ def tenant_from_row(row: Mapping[str, Any]) -> TenantPublic:
 def asset_manufacturer_from_row(row: Mapping[str, Any]) -> AssetManufacturerPublic:
     return AssetManufacturerPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         created_at=row["created_at"],
     )
@@ -533,6 +864,7 @@ def asset_manufacturer_from_row(row: Mapping[str, Any]) -> AssetManufacturerPubl
 def asset_type_from_row(row: Mapping[str, Any]) -> AssetTypePublic:
     return AssetTypePublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         end_of_support_label=row["end_of_support_label"],
         created_at=row["created_at"],
@@ -542,6 +874,7 @@ def asset_type_from_row(row: Mapping[str, Any]) -> AssetTypePublic:
 def asset_model_from_row(row: Mapping[str, Any]) -> AssetModelPublic:
     return AssetModelPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         tracking_type=row["tracking_type"],
         asset_type_id=str(row["asset_type_id"]),
@@ -554,6 +887,7 @@ def asset_model_from_row(row: Mapping[str, Any]) -> AssetModelPublic:
 def asset_from_row(row: Mapping[str, Any]) -> AssetPublic:
     return AssetPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         model_id=str(row["model_id"]),
         name=row["name"],
         serial_number=row["serial_number"],
@@ -565,6 +899,7 @@ def asset_from_row(row: Mapping[str, Any]) -> AssetPublic:
 def asset_assignment_from_row(row: Mapping[str, Any]) -> AssetAssignmentPublic:
     return AssetAssignmentPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         asset_id=str(row["asset_id"]),
         person_id=str(row["person_id"]) if row["person_id"] else None,
         location_id=str(row["location_id"]) if row["location_id"] else None,
@@ -577,6 +912,7 @@ def asset_assignment_from_row(row: Mapping[str, Any]) -> AssetAssignmentPublic:
 def asset_circulation_from_row(row: Mapping[str, Any]) -> AssetCirculationPublic:
     return AssetCirculationPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         asset_id=str(row["asset_id"]),
         circulation_type=row["circulation_type"],
         person_id=str(row["person_id"]) if row["person_id"] else None,
@@ -590,6 +926,7 @@ def asset_circulation_from_row(row: Mapping[str, Any]) -> AssetCirculationPublic
 def asset_repair_from_row(row: Mapping[str, Any]) -> AssetRepairPublic:
     return AssetRepairPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         asset_id=str(row["asset_id"]),
         title=row["title"],
         description=row["description"],
@@ -605,6 +942,7 @@ def asset_repair_from_row(row: Mapping[str, Any]) -> AssetRepairPublic:
 def person_from_row(row: Mapping[str, Any]) -> PersonPublic:
     return PersonPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         current_identity_id=str(row["current_identity_id"]) if row["current_identity_id"] else None,
     )
 
@@ -612,6 +950,7 @@ def person_from_row(row: Mapping[str, Any]) -> PersonPublic:
 def identity_from_row(row: Mapping[str, Any]) -> IdentityPublic:
     return IdentityPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         person_id=str(row["person_id"]),
         last_name=row["last_name"],
         first_name=row["first_name"],
@@ -622,6 +961,7 @@ def identity_from_row(row: Mapping[str, Any]) -> IdentityPublic:
 def school_from_row(row: Mapping[str, Any]) -> SchoolPublic:
     return SchoolPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         created_at=row["created_at"],
     )
@@ -630,6 +970,7 @@ def school_from_row(row: Mapping[str, Any]) -> SchoolPublic:
 def school_year_from_row(row: Mapping[str, Any]) -> SchoolYearPublic:
     return SchoolYearPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         start=row["start_date"],
         end=row["end_date"],
@@ -640,6 +981,7 @@ def school_year_from_row(row: Mapping[str, Any]) -> SchoolYearPublic:
 def school_calendar_from_row(row: Mapping[str, Any]) -> SchoolCalendarPublic:
     return SchoolCalendarPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         school_id=str(row["school_id"]),
         calendar_id=str(row["calendar_id"]),
         name=row["name"],
@@ -650,8 +992,34 @@ def school_calendar_from_row(row: Mapping[str, Any]) -> SchoolCalendarPublic:
 def school_enrollment_from_row(row: Mapping[str, Any]) -> SchoolEnrollmentPublic:
     return SchoolEnrollmentPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         person_id=str(row["person_id"]),
         calendar_id=str(row["calendar_id"]),
+        created_at=row["created_at"],
+    )
+
+
+def school_employment_from_row(row: Mapping[str, Any]) -> SchoolEmploymentPublic:
+    return SchoolEmploymentPublic(
+        id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
+        person_id=str(row["person_id"]),
+        start_date=row["start_date"],
+        end_date=row["end_date"],
+        created_at=row["created_at"],
+    )
+
+
+def school_employment_assignment_from_row(
+    row: Mapping[str, Any],
+) -> SchoolEmploymentAssignmentPublic:
+    return SchoolEmploymentAssignmentPublic(
+        id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
+        person_id=str(row["person_id"]),
+        school_id=str(row["school_id"]),
+        start_date=row["start_date"],
+        end_date=row["end_date"],
         created_at=row["created_at"],
     )
 
@@ -659,6 +1027,7 @@ def school_enrollment_from_row(row: Mapping[str, Any]) -> SchoolEnrollmentPublic
 def location_type_from_row(row: Mapping[str, Any]) -> LocationTypePublic:
     return LocationTypePublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         name=row["name"],
         created_at=row["created_at"],
     )
@@ -667,6 +1036,7 @@ def location_type_from_row(row: Mapping[str, Any]) -> LocationTypePublic:
 def location_from_row(row: Mapping[str, Any]) -> LocationPublic:
     return LocationPublic(
         id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
         parent_id=str(row["parent_id"]) if row["parent_id"] else None,
         name=row["name"],
         type_id=str(row["type_id"]),
@@ -807,6 +1177,49 @@ def get_current_user(
             (payload["sub"],),
         )
 
+        if user:
+            tenant_groups = fetch_one(
+                session,
+                """
+                SELECT tenant_admin_group_id, tenant_users_group_id
+                FROM tenants
+                WHERE id = %s
+                """,
+                (user["tenant_id"],),
+            )
+
+            if not tenant_groups:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Tenant no longer exists.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
+            has_basic_membership = fetch_one(
+                session,
+                """
+                SELECT EXISTS(
+                    SELECT 1
+                    FROM user_group_memberships
+                    WHERE tenant_id = %s
+                      AND user_id = %s
+                      AND user_group_id IN (%s, %s)
+                ) AS has_membership
+                """,
+                (
+                    user["tenant_id"],
+                    user["id"],
+                    tenant_groups["tenant_admin_group_id"],
+                    tenant_groups["tenant_users_group_id"],
+                ),
+            )
+
+            if not has_basic_membership or not has_basic_membership["has_membership"]:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="User is not a member of this tenant.",
+                )
+
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -815,6 +1228,50 @@ def get_current_user(
         )
 
     return user_from_row(user)
+
+
+def get_current_tenant_admin(
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+) -> UserPublic:
+    with get_session() as session:
+        tenant_groups = fetch_one(
+            session,
+            """
+            SELECT tenant_admin_group_id
+            FROM tenants
+            WHERE id = %s
+            """,
+            (current_user.tenant_id,),
+        )
+
+        if not tenant_groups:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Tenant no longer exists.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        is_tenant_admin = fetch_one(
+            session,
+            """
+            SELECT EXISTS(
+                SELECT 1
+                FROM user_group_memberships
+                WHERE tenant_id = %s
+                  AND user_id = %s
+                  AND user_group_id = %s
+            ) AS is_admin
+            """,
+            (current_user.tenant_id, current_user.id, tenant_groups["tenant_admin_group_id"]),
+        )
+
+    if not is_tenant_admin or not is_tenant_admin["is_admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tenant admin access is required.",
+        )
+
+    return current_user
 
 
 @app.get("/")
@@ -857,6 +1314,11 @@ def sign_up(user: UserCreate, response: Response):
                 ),
             )
 
+            tenant_admin_group_id, tenant_users_group_id = ensure_tenant_default_groups(
+                session,
+                str(created_tenant_row["id"]),
+            )
+
             created_user_row = fetch_one(
                 session,
                 """
@@ -872,6 +1334,19 @@ def sign_up(user: UserCreate, response: Response):
                     password_hash.hash(user.password),
                     None,
                 ),
+            )
+
+            ensure_user_membership(
+                session,
+                tenant_id=str(created_tenant_row["id"]),
+                user_id=str(created_user_row["id"]),
+                user_group_id=tenant_admin_group_id,
+            )
+            ensure_user_membership(
+                session,
+                tenant_id=str(created_tenant_row["id"]),
+                user_id=str(created_user_row["id"]),
+                user_group_id=tenant_users_group_id,
             )
             session.commit()
         except IntegrityError as exc:
@@ -941,20 +1416,48 @@ def read_current_user(current_user: Annotated[UserPublic, Depends(get_current_us
     return current_user
 
 
-@app.get("/tenants", response_model=list[TenantPublic])
-def list_tenants(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+@app.get("/auth/tenant-scope", response_model=TenantScopePublic)
+def read_tenant_scope(current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_ids = resolve_accessible_tenant_ids(session, current_user)
+        tenant_rows = fetch_all(
+            session,
+            """
+            SELECT id, name
+            FROM tenants
+            WHERE id = ANY(%s)
+            ORDER BY name ASC
+            """,
+            (tenant_ids,),
+        )
+
+    return {
+        "tenants": [
+            {
+                "id": str(row["id"]),
+                "name": row["name"],
+            }
+            for row in tenant_rows
+        ],
+        "can_select_all": len(tenant_ids) > 1,
+    }
+
+
+@app.get("/tenants", response_model=list[TenantPublic])
+def list_tenants(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
+    with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             tenant_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, created_at
+                SELECT id, name, tenant_admin_group_id, tenant_users_group_id, created_at
                 FROM tenants
-                WHERE id = %s
+                WHERE id = ANY(%s)
                 ORDER BY created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -962,7 +1465,7 @@ def list_tenants(current_user: Annotated[UserPublic, Depends(get_current_user)])
 @app.post("/tenants", response_model=TenantPublic, status_code=status.HTTP_201_CREATED)
 def create_tenant(
     tenant: TenantCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         created_tenant_row = None
@@ -979,6 +1482,12 @@ def create_tenant(
                     tenant.name.strip(),
                 ),
             )
+
+            tenant_admin_group_id, tenant_users_group_id = ensure_tenant_default_groups(
+                session,
+                str(created_tenant_row["id"]),
+            )
+
             execute_sql(
                 session,
                 """
@@ -987,6 +1496,29 @@ def create_tenant(
                 WHERE id = %s
                 """,
                 (created_tenant_row["id"], current_user.id),
+            )
+
+            ensure_user_membership(
+                session,
+                tenant_id=str(created_tenant_row["id"]),
+                user_id=current_user.id,
+                user_group_id=tenant_admin_group_id,
+            )
+            ensure_user_membership(
+                session,
+                tenant_id=str(created_tenant_row["id"]),
+                user_id=current_user.id,
+                user_group_id=tenant_users_group_id,
+            )
+
+            created_tenant_row = fetch_one(
+                session,
+                """
+                SELECT id, name, tenant_admin_group_id, tenant_users_group_id, created_at
+                FROM tenants
+                WHERE id = %s
+                """,
+                (created_tenant_row["id"],),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1003,19 +1535,23 @@ def create_tenant(
 
 
 @app.get("/asset-manufacturers", response_model=list[AssetManufacturerPublic])
-def list_asset_manufacturers(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_asset_manufacturers(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_manufacturer_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, created_at
+                SELECT id, tenant_id, name, created_at
                 FROM asset_manufacturers
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1027,7 +1563,7 @@ def list_asset_manufacturers(current_user: Annotated[UserPublic, Depends(get_cur
 )
 def create_asset_manufacturer(
     asset_manufacturer: AssetManufacturerCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         created_asset_manufacturer_row = None
@@ -1037,7 +1573,7 @@ def create_asset_manufacturer(
                 """
                 INSERT INTO asset_manufacturers (id, tenant_id, name)
                 VALUES (%s, %s, %s)
-                RETURNING id, name, created_at
+                RETURNING id, tenant_id, name, created_at
                 """,
                 (generate_ulid(), current_user.tenant_id, asset_manufacturer.name.strip()),
             )
@@ -1056,19 +1592,20 @@ def create_asset_manufacturer(
 
 
 @app.get("/asset-types", response_model=list[AssetTypePublic])
-def list_asset_types(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_asset_types(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_type_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, end_of_support_label, created_at
+                SELECT id, tenant_id, name, end_of_support_label, created_at
                 FROM asset_types
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1076,7 +1613,7 @@ def list_asset_types(current_user: Annotated[UserPublic, Depends(get_current_use
 @app.post("/asset-types", response_model=AssetTypePublic, status_code=status.HTTP_201_CREATED)
 def create_asset_type(
     asset_type: AssetTypeCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         created_asset_type_row = None
@@ -1086,7 +1623,7 @@ def create_asset_type(
                 """
                 INSERT INTO asset_types (id, tenant_id, name, end_of_support_label)
                 VALUES (%s, %s, %s, %s)
-                RETURNING id, name, end_of_support_label, created_at
+                RETURNING id, tenant_id, name, end_of_support_label, created_at
                 """,
                 (
                     generate_ulid(),
@@ -1110,34 +1647,36 @@ def create_asset_type(
 
 
 @app.get("/users", response_model=list[UserPublic])
-def list_users(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_users(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [user_from_row(row) for row in fetch_all(
             session,
             """
             SELECT id, username, email, tenant_id, person_id, created_at
             FROM users
-            WHERE tenant_id = %s
+            WHERE tenant_id = ANY(%s)
             ORDER BY created_at DESC
             """,
-            (current_user.tenant_id,),
+            (tenant_scope_ids,),
         )]
 
 
 @app.get("/user-groups", response_model=list[UserGroupPublic])
-def list_user_groups(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_user_groups(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             user_group_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, created_at
+                SELECT id, tenant_id, name, created_at
                 FROM user_groups
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1145,7 +1684,7 @@ def list_user_groups(current_user: Annotated[UserPublic, Depends(get_current_use
 @app.post("/user-groups", response_model=UserGroupPublic, status_code=status.HTTP_201_CREATED)
 def create_user_group(
     user_group: UserGroupCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         created_user_group_row = None
@@ -1155,7 +1694,7 @@ def create_user_group(
                 """
                 INSERT INTO user_groups (id, tenant_id, name)
                 VALUES (%s, %s, %s)
-                RETURNING id, name, created_at
+                RETURNING id, tenant_id, name, created_at
                 """,
                 (generate_ulid(), current_user.tenant_id, user_group.name.strip()),
             )
@@ -1174,19 +1713,23 @@ def create_user_group(
 
 
 @app.get("/user-group-memberships", response_model=list[UserGroupMembershipPublic])
-def list_user_group_memberships(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_user_group_memberships(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             user_group_membership_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, user_id, user_group_id, created_at
+                SELECT id, tenant_id, user_id, user_group_id, created_at
                 FROM user_group_memberships
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1198,7 +1741,7 @@ def list_user_group_memberships(current_user: Annotated[UserPublic, Depends(get_
 )
 def create_user_group_membership(
     user_group_membership: UserGroupMembershipCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         ensure_tenant_record_exists(
@@ -1223,7 +1766,7 @@ def create_user_group_membership(
                 """
                 INSERT INTO user_group_memberships (id, tenant_id, user_id, user_group_id)
                 VALUES (%s, %s, %s, %s)
-                RETURNING id, user_id, user_group_id, created_at
+                RETURNING id, tenant_id, user_id, user_group_id, created_at
                 """,
                 (
                     generate_ulid(),
@@ -1250,19 +1793,20 @@ def create_user_group_membership(
 
 
 @app.get("/asset-models", response_model=list[AssetModelPublic])
-def list_asset_models(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_asset_models(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_model_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
+                SELECT id, tenant_id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
                 FROM asset_models
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1270,7 +1814,7 @@ def list_asset_models(current_user: Annotated[UserPublic, Depends(get_current_us
 @app.post("/asset-models", response_model=AssetModelPublic, status_code=status.HTTP_201_CREATED)
 def create_asset_model(
     asset_model: AssetModelCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         ensure_tenant_record_exists(
@@ -1304,7 +1848,7 @@ def create_asset_model(
                     end_of_support
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
-                RETURNING id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
+                RETURNING id, tenant_id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
                 """,
                 (
                     generate_ulid(),
@@ -1332,19 +1876,20 @@ def create_asset_model(
 
 
 @app.get("/assets", response_model=list[AssetPublic])
-def list_assets(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_assets(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, model_id, name, serial_number, quantity, created_at
+                SELECT id, tenant_id, model_id, name, serial_number, quantity, created_at
                 FROM assets
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1352,7 +1897,7 @@ def list_assets(current_user: Annotated[UserPublic, Depends(get_current_user)]):
 @app.post("/assets", response_model=AssetPublic, status_code=status.HTTP_201_CREATED)
 def create_asset(
     asset: AssetCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         asset_model = fetch_one(
@@ -1391,7 +1936,7 @@ def create_asset(
                 """
                 INSERT INTO assets (id, tenant_id, model_id, name, serial_number, quantity)
                 VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id, model_id, name, serial_number, quantity, created_at
+                RETURNING id, tenant_id, model_id, name, serial_number, quantity, created_at
                 """,
                 (
                     generate_ulid(),
@@ -1418,19 +1963,23 @@ def create_asset(
 
 
 @app.get("/asset-assignments", response_model=list[AssetAssignmentPublic])
-def list_asset_assignments(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_asset_assignments(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_assignment_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, asset_id, person_id, location_id, start_date, end_date, created_at
+                SELECT id, tenant_id, asset_id, person_id, location_id, start_date, end_date, created_at
                 FROM asset_assignments
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY start_date DESC, created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1442,7 +1991,7 @@ def list_asset_assignments(current_user: Annotated[UserPublic, Depends(get_curre
 )
 def create_asset_assignment(
     assignment: AssetAssignmentCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     if bool(assignment.person_id) == bool(assignment.location_id):
         raise HTTPException(
@@ -1488,7 +2037,7 @@ def create_asset_assignment(
                     id, tenant_id, asset_id, person_id, location_id, start_date, end_date
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
-                RETURNING id, asset_id, person_id, location_id, start_date, end_date, created_at
+                RETURNING id, tenant_id, asset_id, person_id, location_id, start_date, end_date, created_at
                 """,
                 (
                     generate_ulid(),
@@ -1516,8 +2065,12 @@ def create_asset_assignment(
 
 
 @app.get("/asset-circulations", response_model=list[AssetCirculationPublic])
-def list_asset_circulations(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_asset_circulations(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_circulation_from_row(row)
             for row in fetch_all(
@@ -1525,6 +2078,7 @@ def list_asset_circulations(current_user: Annotated[UserPublic, Depends(get_curr
                 """
                 SELECT
                     id,
+                    tenant_id,
                     asset_id,
                     circulation_type,
                     person_id,
@@ -1533,10 +2087,10 @@ def list_asset_circulations(current_user: Annotated[UserPublic, Depends(get_curr
                     notes,
                     created_at
                 FROM asset_circulations
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY occurred_at DESC, created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1548,7 +2102,7 @@ def list_asset_circulations(current_user: Annotated[UserPublic, Depends(get_curr
 )
 def create_asset_circulation(
     circulation: AssetCirculationCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     person_required = circulation.circulation_type in {
         "issued_to_person",
@@ -1615,6 +2169,7 @@ def create_asset_circulation(
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING
                     id,
+                    tenant_id,
                     asset_id,
                     circulation_type,
                     person_id,
@@ -1650,8 +2205,9 @@ def create_asset_circulation(
 
 
 @app.get("/asset-repairs", response_model=list[AssetRepairPublic])
-def list_asset_repairs(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_asset_repairs(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             asset_repair_from_row(row)
             for row in fetch_all(
@@ -1659,6 +2215,7 @@ def list_asset_repairs(current_user: Annotated[UserPublic, Depends(get_current_u
                 """
                 SELECT
                     id,
+                    tenant_id,
                     asset_id,
                     title,
                     description,
@@ -1669,10 +2226,10 @@ def list_asset_repairs(current_user: Annotated[UserPublic, Depends(get_current_u
                     resolved_at,
                     created_at
                 FROM asset_repairs
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY reported_at DESC, created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1680,7 +2237,7 @@ def list_asset_repairs(current_user: Annotated[UserPublic, Depends(get_current_u
 @app.post("/asset-repairs", response_model=AssetRepairPublic, status_code=status.HTTP_201_CREATED)
 def create_asset_repair(
     repair: AssetRepairCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     reported_at = repair.reported_at or datetime.now(timezone.utc)
     resolved_at = repair.resolved_at
@@ -1736,6 +2293,7 @@ def create_asset_repair(
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING
                     id,
+                    tenant_id,
                     asset_id,
                     title,
                     description,
@@ -1775,19 +2333,20 @@ def create_asset_repair(
 
 
 @app.get("/persons", response_model=list[PersonPublic])
-def list_persons(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_persons(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             person_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, current_identity_id
+                SELECT id, tenant_id, current_identity_id
                 FROM persons
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1795,7 +2354,7 @@ def list_persons(current_user: Annotated[UserPublic, Depends(get_current_user)])
 @app.post("/persons", response_model=PersonPublic, status_code=status.HTTP_201_CREATED)
 def create_person(
     person: PersonCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         ensure_tenant_record_exists(
@@ -1813,7 +2372,7 @@ def create_person(
                 """
                 INSERT INTO persons (id, tenant_id, current_identity_id)
                 VALUES (%s, %s, %s)
-                RETURNING id, current_identity_id
+                RETURNING id, tenant_id, current_identity_id
                 """,
                 (generate_ulid(), current_user.tenant_id, person.current_identity_id),
             )
@@ -1832,19 +2391,20 @@ def create_person(
 
 
 @app.get("/identities", response_model=list[IdentityPublic])
-def list_identities(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_identities(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             identity_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, person_id, last_name, first_name, middle_name
+                SELECT id, tenant_id, person_id, last_name, first_name, middle_name
                 FROM identities
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -1852,7 +2412,7 @@ def list_identities(current_user: Annotated[UserPublic, Depends(get_current_user
 @app.post("/identities", response_model=IdentityPublic, status_code=status.HTTP_201_CREATED)
 def create_identity(
     identity: IdentityCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     identity_id = generate_ulid()
 
@@ -1872,7 +2432,7 @@ def create_identity(
                 """
                 INSERT INTO identities (id, tenant_id, person_id, last_name, first_name, middle_name)
                 VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id, person_id, last_name, first_name, middle_name
+                RETURNING id, tenant_id, person_id, last_name, first_name, middle_name
                 """,
                 (
                     identity_id,
@@ -1907,29 +2467,33 @@ def create_identity(
 
 
 @app.get("/schools", response_model=list[SchoolPublic])
-def list_schools(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_schools(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             school_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, created_at
+                SELECT id, tenant_id, name, created_at
                 FROM schools
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
 
 @app.post("/schools", response_model=SchoolPublic, status_code=status.HTTP_201_CREATED)
 def create_school(
+    request: Request,
     school: SchoolCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
         created_school_row = None
         try:
             created_school_row = fetch_one(
@@ -1937,9 +2501,9 @@ def create_school(
                 """
                 INSERT INTO schools (id, tenant_id, name)
                 VALUES (%s, %s, %s)
-                RETURNING id, name, created_at
+                RETURNING id, tenant_id, name, created_at
                 """,
-                (generate_ulid(), current_user.tenant_id, school.name.strip()),
+                (generate_ulid(), tenant_id, school.name.strip()),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1956,25 +2520,30 @@ def create_school(
 
 
 @app.get("/school-years", response_model=list[SchoolYearPublic])
-def list_school_years(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_school_years(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             school_year_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, start_date, end_date, created_at
+                SELECT id, tenant_id, name, start_date, end_date, created_at
                 FROM school_years
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY start_date DESC, name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
 
 @app.post("/school-years", response_model=SchoolYearPublic, status_code=status.HTTP_201_CREATED)
 def create_school_year(
+    request: Request,
     school_year: SchoolYearCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
@@ -1985,6 +2554,8 @@ def create_school_year(
         )
 
     with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
         created_school_year_row = None
         try:
             created_school_year_row = fetch_one(
@@ -1992,11 +2563,11 @@ def create_school_year(
                 """
                 INSERT INTO school_years (id, tenant_id, name, start_date, end_date)
                 VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, name, start_date, end_date, created_at
+                RETURNING id, tenant_id, name, start_date, end_date, created_at
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    tenant_id,
                     school_year.name.strip(),
                     school_year.start,
                     school_year.end,
@@ -2018,19 +2589,23 @@ def create_school_year(
 
 
 @app.get("/school-calendars", response_model=list[SchoolCalendarPublic])
-def list_school_calendars(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_school_calendars(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             school_calendar_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, school_id, calendar_id, name, created_at
+                SELECT id, tenant_id, school_id, calendar_id, name, created_at
                 FROM school_calendars
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -2041,22 +2616,25 @@ def list_school_calendars(current_user: Annotated[UserPublic, Depends(get_curren
     status_code=status.HTTP_201_CREATED,
 )
 def create_school_calendar(
+    request: Request,
     school_calendar: SchoolCalendarCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
         ensure_tenant_record_exists(
             session,
             table="schools",
             record_id=school_calendar.school_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=tenant_id,
             missing_message="School does not exist.",
         )
         ensure_tenant_record_exists(
             session,
             table="school_years",
             record_id=school_calendar.calendar_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=tenant_id,
             missing_message="School year does not exist.",
         )
 
@@ -2067,11 +2645,11 @@ def create_school_calendar(
                 """
                 INSERT INTO school_calendars (id, tenant_id, school_id, calendar_id, name)
                 VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, school_id, calendar_id, name, created_at
+                RETURNING id, tenant_id, school_id, calendar_id, name, created_at
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    tenant_id,
                     school_calendar.school_id,
                     school_calendar.calendar_id,
                     school_calendar.name.strip(),
@@ -2092,19 +2670,23 @@ def create_school_calendar(
 
 
 @app.get("/school-enrollments", response_model=list[SchoolEnrollmentPublic])
-def list_school_enrollments(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_school_enrollments(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             school_enrollment_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, person_id, calendar_id, created_at
+                SELECT id, tenant_id, person_id, calendar_id, created_at
                 FROM school_enrollments
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY created_at DESC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -2115,22 +2697,25 @@ def list_school_enrollments(current_user: Annotated[UserPublic, Depends(get_curr
     status_code=status.HTTP_201_CREATED,
 )
 def create_school_enrollment(
+    request: Request,
     school_enrollment: SchoolEnrollmentCreate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
         ensure_tenant_record_exists(
             session,
             table="persons",
             record_id=school_enrollment.person_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=tenant_id,
             missing_message="Person does not exist.",
         )
         ensure_tenant_record_exists(
             session,
             table="school_calendars",
             record_id=school_enrollment.calendar_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=tenant_id,
             missing_message="School calendar does not exist.",
         )
 
@@ -2141,11 +2726,11 @@ def create_school_enrollment(
                 """
                 INSERT INTO school_enrollments (id, tenant_id, person_id, calendar_id)
                 VALUES (%s, %s, %s, %s)
-                RETURNING id, person_id, calendar_id, created_at
+                RETURNING id, tenant_id, person_id, calendar_id, created_at
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    tenant_id,
                     school_enrollment.person_id,
                     school_enrollment.calendar_id,
                 ),
@@ -2164,20 +2749,220 @@ def create_school_enrollment(
     return created_school_enrollment
 
 
-@app.get("/location-types", response_model=list[LocationTypePublic])
-def list_location_types(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+@app.get("/school-employments", response_model=list[SchoolEmploymentPublic])
+def list_school_employments(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        return [
+            school_employment_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, tenant_id, person_id, start_date, end_date, created_at
+                FROM school_employments
+                WHERE tenant_id = ANY(%s)
+                ORDER BY start_date DESC, created_at DESC
+                """,
+                (tenant_scope_ids,),
+            )
+        ]
+
+
+@app.post(
+    "/school-employments",
+    response_model=SchoolEmploymentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_school_employment(
+    request: Request,
+    school_employment: SchoolEmploymentCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    if school_employment.end_date and school_employment.end_date < school_employment.start_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="End date must be on or after start date.",
+        )
+
+    with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
+        ensure_tenant_record_exists(
+            session,
+            table="persons",
+            record_id=school_employment.person_id,
+            tenant_id=tenant_id,
+            missing_message="Person does not exist.",
+        )
+
+        created_school_employment_row = None
+        try:
+            created_school_employment_row = fetch_one(
+                session,
+                """
+                INSERT INTO school_employments (id, tenant_id, person_id, start_date, end_date)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, tenant_id, person_id, start_date, end_date, created_at
+                """,
+                (
+                    generate_ulid(),
+                    tenant_id,
+                    school_employment.person_id,
+                    school_employment.start_date,
+                    school_employment.end_date,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Person does not exist.",
+                check_message="End date must be on or after start date.",
+            )
+
+        assert created_school_employment_row is not None
+        created_school_employment = school_employment_from_row(created_school_employment_row)
+
+    return created_school_employment
+
+
+@app.get(
+    "/school-employment-assignments",
+    response_model=list[SchoolEmploymentAssignmentPublic],
+)
+def list_school_employment_assignments(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        return [
+            school_employment_assignment_from_row(row)
+            for row in fetch_all(
+                session,
+                """
+                SELECT id, tenant_id, person_id, school_id, start_date, end_date, created_at
+                FROM school_employment_assignments
+                WHERE tenant_id = ANY(%s)
+                ORDER BY start_date DESC, created_at DESC
+                """,
+                (tenant_scope_ids,),
+            )
+        ]
+
+
+@app.post(
+    "/school-employment-assignments",
+    response_model=SchoolEmploymentAssignmentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_school_employment_assignment(
+    request: Request,
+    school_employment_assignment: SchoolEmploymentAssignmentCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    if (
+        school_employment_assignment.end_date
+        and school_employment_assignment.end_date < school_employment_assignment.start_date
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="End date must be on or after start date.",
+        )
+
+    with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
+        ensure_tenant_record_exists(
+            session,
+            table="persons",
+            record_id=school_employment_assignment.person_id,
+            tenant_id=tenant_id,
+            missing_message="Person does not exist.",
+        )
+        person_employment = fetch_one(
+            session,
+            """
+            SELECT id
+            FROM school_employments
+            WHERE tenant_id = %s AND person_id = %s
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (tenant_id, school_employment_assignment.person_id),
+        )
+        if not person_employment:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Person must have a school employment before assignment.",
+            )
+        ensure_tenant_record_exists(
+            session,
+            table="schools",
+            record_id=school_employment_assignment.school_id,
+            tenant_id=tenant_id,
+            missing_message="School does not exist.",
+        )
+
+        created_school_employment_assignment_row = None
+        try:
+            created_school_employment_assignment_row = fetch_one(
+                session,
+                """
+                INSERT INTO school_employment_assignments (
+                    id, tenant_id, person_id, school_id, start_date, end_date
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, tenant_id, person_id, school_id, start_date, end_date, created_at
+                """,
+                (
+                    generate_ulid(),
+                    tenant_id,
+                    school_employment_assignment.person_id,
+                    school_employment_assignment.school_id,
+                    school_employment_assignment.start_date,
+                    school_employment_assignment.end_date,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Person or school does not exist.",
+                check_message="End date must be on or after start date.",
+            )
+
+        assert created_school_employment_assignment_row is not None
+        created_school_employment_assignment = school_employment_assignment_from_row(
+            created_school_employment_assignment_row,
+        )
+
+    return created_school_employment_assignment
+
+
+@app.get("/location-types", response_model=list[LocationTypePublic])
+def list_location_types(
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             location_type_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, name, created_at
+                SELECT id, tenant_id, name, created_at
                 FROM location_types
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -2189,7 +2974,7 @@ def list_location_types(current_user: Annotated[UserPublic, Depends(get_current_
 )
 def create_location_type(
     location_type: LocationTypeCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         created_location_type_row = None
@@ -2199,7 +2984,7 @@ def create_location_type(
                 """
                 INSERT INTO location_types (id, tenant_id, name)
                 VALUES (%s, %s, %s)
-                RETURNING id, name, created_at
+                RETURNING id, tenant_id, name, created_at
                 """,
                 (generate_ulid(), current_user.tenant_id, location_type.name.strip()),
             )
@@ -2218,19 +3003,20 @@ def create_location_type(
 
 
 @app.get("/locations", response_model=list[LocationPublic])
-def list_locations(current_user: Annotated[UserPublic, Depends(get_current_user)]):
+def list_locations(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
+        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
         return [
             location_from_row(row)
             for row in fetch_all(
                 session,
                 """
-                SELECT id, parent_id, name, type_id, created_at
+                SELECT id, tenant_id, parent_id, name, type_id, created_at
                 FROM locations
-                WHERE tenant_id = %s
+                WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
                 """,
-                (current_user.tenant_id,),
+                (tenant_scope_ids,),
             )
         ]
 
@@ -2238,7 +3024,7 @@ def list_locations(current_user: Annotated[UserPublic, Depends(get_current_user)
 @app.post("/locations", response_model=LocationPublic, status_code=status.HTTP_201_CREATED)
 def create_location(
     location: LocationCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     with get_session() as session:
         ensure_tenant_record_exists(
@@ -2263,7 +3049,7 @@ def create_location(
                 """
                 INSERT INTO locations (id, tenant_id, parent_id, name, type_id)
                 VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, parent_id, name, type_id, created_at
+                RETURNING id, tenant_id, parent_id, name, type_id, created_at
                 """,
                 (
                     generate_ulid(),
