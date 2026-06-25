@@ -50,3 +50,12 @@ Auth UX reliability. Ensure expired or invalid tokens immediately clear local au
 ![Created](https://img.shields.io/badge/Created-2026--06--24-4b5563)
 
 Assets domain restructuring. Replace legacy asset transactions with first-class `Asset Circulation` and `Asset Repair` objects across frontend workflows, backend APIs, and database schema.
+
+### Users module group and membership management
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--25-4b5563)
+
+Users module expansion. Added first-class User Groups and User Group Membership management across database schema, backend APIs, and frontend workflows.
