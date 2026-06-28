@@ -26,12 +26,12 @@ Docs and deploy guidance. Continue improving project documentation and deploymen
 
 ### Backend API refinement
 
-![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
 ![Urgency](https://img.shields.io/badge/Urgency-Low-brightgreen)
 ![Impact](https://img.shields.io/badge/Impact-Medium-orange)
 ![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
 
-API polish and consistency. Polish API request and response contracts for new Nexus entities and ensure consistent schema modeling.
+API modularization and consistency. Split backend route adapters, application services, domain schemas, tenancy and auth helpers, and infrastructure row mappers into focused modules with stable import surfaces.
 
 ### Expired token session-state handling
 

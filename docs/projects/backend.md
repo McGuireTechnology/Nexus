@@ -13,6 +13,35 @@ npm run backend:dev
 
 The API will be available at `http://127.0.0.1:8000`.
 
+## Architecture
+
+The backend follows a hexagonal layout:
+
+- `backend/app/main.py` is the FastAPI composition root.
+- `backend/app/api/` contains the HTTP API composition router and focused FastAPI route modules.
+- `backend/app/application/` contains use-case services such as authentication and tenancy rules.
+- `backend/app/domain/` contains request and response schemas used by the API boundary.
+- `backend/app/infrastructure/` contains infrastructure adapters, including SQL session helpers and row mappers.
+- `backend/app/core/` contains runtime configuration and platform constants.
+
+Route handlers should stay thin and delegate business rules to `application` modules. Domain-specific API modules should live under `backend/app/api/` and be included by the HTTP composition router. Database access helpers and SQL row mapping should stay behind `infrastructure` so future persistence changes do not leak into the HTTP layer.
+
+System, authentication, tenant, user, asset, census, location, and school endpoints are split into focused `backend/app/api/` modules. `backend/app/api/router.py` is now a composition router that includes those domain-specific route adapters.
+
+Asset workflows such as manufacturers, asset types, asset models, assets, assignments, circulations, and repairs now live in `backend/app/application/assets/`. HTTP routes pass simple boundary inputs such as the current user and selected tenant filter into those use cases instead of resolving tenant scope, enforcing asset rules, and writing SQL inline.
+
+Asset API routes are grouped under `backend/app/api/assets/` by catalog, inventory, assignments, circulations, and repairs.
+
+Census and location workflows now live in `backend/app/application/census.py` and `backend/app/application/locations.py` with matching route adapters in `backend/app/api/`.
+
+School workflows now live in `backend/app/application/schools/` with matching route adapters in `backend/app/api/schools/`.
+
+Tenant workflows now live in `backend/app/application/tenants.py` with matching route adapters in `backend/app/api/tenants.py`.
+
+User, group, and membership workflows now live in `backend/app/application/users.py` with matching route adapters in `backend/app/api/users.py`.
+
+Auth concerns now live in `backend/app/application/auth/` and tenancy helpers now live in `backend/app/application/tenancy/`. SQL row mappers are split by domain under `backend/app/infrastructure/mappers/`.
+
 ## Docker
 
 The backend can also run behind Traefik in the Compose stack:
