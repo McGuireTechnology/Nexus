@@ -1,5 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import { Sonner } from '@/components/ui/sonner'
 import {
   BookOpen,
   Boxes,
@@ -15,9 +17,13 @@ import {
   CalendarDays,
   CalendarRange,
   ChevronRight,
+  ExternalLink,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelTop,
+  Pencil,
   Plus,
+  Trash2,
   UserPlus,
   UserRound,
   Users,
@@ -48,6 +54,7 @@ import {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://api.localhost'
 const DOCS_URL = import.meta.env.VITE_DOCS_URL || 'http://127.0.0.1:5173/'
 const APP_VERSION = __APP_VERSION__
+const IS_LOCAL_DEV = import.meta.env.DEV
 
 const authMode = ref('signin')
 const token = ref('')
@@ -76,17 +83,19 @@ const schoolEmployments = ref([])
 const schoolEmploymentAssignments = ref([])
 const locationTypes = ref([])
 const locations = ref([])
-const message = ref('')
 const isLoading = ref(false)
 const currentPath = ref(window.location.pathname)
 const hasCheckedSession = ref(false)
 const menuFilter = ref('')
+const menuLayout = ref(window.localStorage.getItem('nexus-menu-layout') === 'topbar' ? 'topbar' : 'sidebar')
 const isSidebarCollapsed = ref(false)
 const isMobileViewport = ref(window.matchMedia('(max-width: 720px)').matches)
 const hasFinePointer = ref(window.matchMedia('(hover: hover) and (pointer: fine)').matches)
 const isCompactViewport = ref(window.matchMedia('(max-width: 1080px)').matches)
 const isAddSheetOpen = ref(false)
 const isAddSheetPinned = ref(false)
+const selectedManufacturer = ref(null)
+const focusedAssetModel = ref(null)
 
 const signInForm = reactive({
   identifier: '',
@@ -119,6 +128,11 @@ const assetModelForm = reactive({
 })
 
 const assetManufacturerForm = reactive({
+  name: '',
+})
+
+const assetManufacturerEditForm = reactive({
+  id: '',
   name: '',
 })
 
@@ -219,29 +233,6 @@ const userGroupMembershipForm = reactive({
 const isAuthenticated = computed(() => Boolean(currentUser.value))
 const normalizedMenuFilter = computed(() => menuFilter.value.trim().toLowerCase())
 const sidebarLabelsHidden = computed(() => isMobileViewport.value || isSidebarCollapsed.value)
-const messageTone = computed(() => {
-  if (!message.value) return 'info'
-
-  const value = message.value.toLowerCase()
-
-  if (
-    /(incorrect|invalid|failed|not exist|cannot|required|expired|unauthorized|error|conflict)/.test(
-      value,
-    )
-  ) {
-    return 'danger'
-  }
-
-  if (/(warning|caution|threshold|review)/.test(value)) {
-    return 'warning'
-  }
-
-  if (/(success|saved|created|updated|signed out|complete|ok)/.test(value)) {
-    return 'success'
-  }
-
-  return 'info'
-})
 const isSignInPage = computed(() => currentPath.value === '/signin')
 const isDashboard = computed(() => currentPath.value === '/dashboard')
 const isTenantsPage = computed(() => currentPath.value === '/tenants')
@@ -308,6 +299,7 @@ function menuMatches(label) {
 const showDesktopGroupedMenu = computed(
   () => !isMobileViewport.value && hasFinePointer.value && !isCompactViewport.value,
 )
+const isTopMenuLayout = computed(() => menuLayout.value === 'topbar' || isMobileViewport.value)
 const groupedMenu = computed(() => {
   const groups = [
     {
@@ -481,13 +473,6 @@ const groupedMenu = computed(() => {
         },
       ],
     },
-    {
-      id: 'docs',
-      label: 'Docs',
-      icon: BookOpen,
-      direct: { type: 'item', label: 'Docs', icon: BookOpen, active: false, action: 'docs' },
-      items: [],
-    },
   ]
 
   return groups
@@ -577,6 +562,30 @@ const addSheetTitle = computed(() => {
   return ''
 })
 
+const activeSheetCount = computed(() => {
+  if (isMobileViewport.value) return 0
+
+  let count = 0
+
+  if (isAddSheetOpen.value && canOpenAddSheet.value) {
+    count += 1
+  }
+
+  return count
+})
+
+const contentSheetOffset = computed(() => {
+  if (activeSheetCount.value === 0) return '0px'
+
+  const sheetWidth = Math.min(460, Math.max(320, window.innerWidth * 0.34))
+  const gap = 14
+  return `${activeSheetCount.value * sheetWidth + Math.max(0, activeSheetCount.value - 1) * gap}px`
+})
+
+const addSheetRightOffset = computed(() => {
+  return '0px'
+})
+
 const canOpenAddSheet = computed(() => Boolean(addSheetTitle.value))
 
 function menuAriaLabel(label) {
@@ -608,11 +617,20 @@ function runTopLevelGroup(group) {
 }
 
 function toggleSidebar() {
-  if (isMobileViewport.value) {
+  if (isMobileViewport.value || isTopMenuLayout.value) {
     return
   }
 
   isSidebarCollapsed.value = !isSidebarCollapsed.value
+}
+
+function setMenuLayout(nextLayout) {
+  menuLayout.value = nextLayout === 'topbar' ? 'topbar' : 'sidebar'
+  window.localStorage.setItem('nexus-menu-layout', menuLayout.value)
+
+  if (isTopMenuLayout.value) {
+    isSidebarCollapsed.value = false
+  }
 }
 
 function openAddSheet() {
@@ -643,7 +661,7 @@ function toggleAddSheetPinned() {
 async function submitAddSheet(action) {
   await action()
 
-  if (!message.value && !isAddSheetPinned.value) {
+  if (!isAddSheetPinned.value) {
     closeAddSheet()
   }
 }
@@ -659,8 +677,14 @@ function syncViewport() {
 }
 
 function handleWindowKeydown(event) {
-  if (event.key === 'Escape' && isAddSheetOpen.value) {
-    requestCloseAddSheet()
+  if (event.key === 'Escape') {
+    if (selectedManufacturer.value) {
+      closeManufacturerDetail()
+    } else if (focusedAssetModel.value) {
+      closeAssetModelDetail()
+    } else if (isAddSheetOpen.value) {
+      requestCloseAddSheet()
+    }
   }
 }
 
@@ -668,17 +692,29 @@ function replacePath(path) {
   window.history.replaceState({}, '', path)
   currentPath.value = path
   closeAddSheet()
+  closeManufacturerDetail()
+  if (path !== '/asset-models') {
+    closeAssetModelDetail()
+  }
 }
 
 function pushPath(path) {
   window.history.pushState({}, '', path)
   currentPath.value = path
   closeAddSheet()
+  closeManufacturerDetail()
+  if (path !== '/asset-models') {
+    closeAssetModelDetail()
+  }
 }
 
 function syncPath() {
   currentPath.value = window.location.pathname
   closeAddSheet()
+  closeManufacturerDetail()
+  if (!isAssetModelsPage.value) {
+    closeAssetModelDetail()
+  }
 }
 
 function redirectToDocs() {
@@ -697,11 +733,32 @@ function redirectFromRoot() {
     return
   }
 
+  if (IS_LOCAL_DEV) {
+    replacePath('/signin')
+    return
+  }
+
   redirectToDocs()
 }
 
 function setMessage(value) {
-  message.value = value
+  if (!value) return
+
+  const lc = value.toLowerCase()
+
+  if (
+    /(incorrect|invalid|failed|not exist|cannot|required|expired|unauthorized|error|conflict)/.test(
+      lc,
+    )
+  ) {
+    toast.error(value)
+  } else if (/(warning|caution|threshold|review)/.test(lc)) {
+    toast.warning(value)
+  } else if (/(success|created|updated|deleted|saved)/.test(lc)) {
+    toast.success(value)
+  } else {
+    toast(value)
+  }
 }
 
 function clearSessionState() {
@@ -737,6 +794,8 @@ function clearSessionState() {
   assetTypeForm.name = ''
   assetTypeForm.endOfSupportLabel = ''
   assetManufacturerForm.name = ''
+  assetManufacturerEditForm.id = ''
+  assetManufacturerEditForm.name = ''
   userGroupForm.name = ''
   userGroupMembershipForm.userId = ''
   userGroupMembershipForm.userGroupId = ''
@@ -810,6 +869,55 @@ function assetModelById(modelId) {
 
 function assetManufacturerName(manufacturerId) {
   return assetManufacturers.value.find((manufacturer) => manufacturer.id === manufacturerId)?.name || manufacturerId
+}
+
+const selectedManufacturerModels = computed(() => {
+  if (!selectedManufacturer.value) return []
+  return assetModels.value.filter((model) => model.manufacturer_id === selectedManufacturer.value.id)
+})
+
+const focusedAssetModelAssets = computed(() => {
+  if (!focusedAssetModel.value) return []
+  return assets.value.filter((asset) => asset.model_id === focusedAssetModel.value.id)
+})
+
+function closeManufacturerDetail() {
+  selectedManufacturer.value = null
+}
+
+function openManufacturerDetail(manufacturer) {
+  if (assetManufacturerEditForm.id) return
+  selectedManufacturer.value = manufacturer
+}
+
+function openAssetModelDetail(model) {
+  focusedAssetModel.value = model
+}
+
+function closeAssetModelDetail() {
+  focusedAssetModel.value = null
+}
+
+function navigateToAssetModel(model) {
+  pushPath('/asset-models')
+  focusedAssetModel.value = model
+}
+
+function activeWriteTenantId() {
+  if (!currentUser.value) return ''
+  if (!selectedTenantFilter.value || selectedTenantFilter.value === 'all') {
+    return currentUser.value.tenant_id
+  }
+
+  return selectedTenantFilter.value
+}
+
+function canManageAssetManufacturer(manufacturer) {
+  if (!currentUser.value || selectedTenantFilter.value === 'all') {
+    return false
+  }
+
+  return manufacturer.tenant_id === activeWriteTenantId()
 }
 
 function assetTypeName(assetTypeId) {
@@ -1086,6 +1194,13 @@ async function loadAssetManufacturers() {
   assetManufacturers.value = await request('/asset-manufacturers', {
     headers: scopedAuthHeaders(),
   })
+
+  if (
+    assetModelForm.manufacturerId &&
+    !assetManufacturers.value.some((manufacturer) => manufacturer.id === assetModelForm.manufacturerId)
+  ) {
+    assetModelForm.manufacturerId = ''
+  }
 
   if (!assetModelForm.manufacturerId && assetManufacturers.value.length > 0) {
     assetModelForm.manufacturerId = assetManufacturers.value[0].id
@@ -1510,7 +1625,7 @@ async function createAssetManufacturer() {
     const createdAssetManufacturer = await request('/asset-manufacturers', {
       method: 'POST',
       headers: {
-        ...authHeaders(),
+        ...scopedAuthHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -1521,6 +1636,79 @@ async function createAssetManufacturer() {
     assetManufacturerForm.name = ''
     await loadAssetManufacturers()
     assetModelForm.manufacturerId = createdAssetManufacturer.id
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+function startEditingAssetManufacturer(manufacturer) {
+  if (!canManageAssetManufacturer(manufacturer)) {
+    setMessage('You can only edit manufacturers owned by your tenant.')
+    return
+  }
+
+  assetManufacturerEditForm.id = manufacturer.id
+  assetManufacturerEditForm.name = manufacturer.name
+}
+
+function cancelEditingAssetManufacturer() {
+  assetManufacturerEditForm.id = ''
+  assetManufacturerEditForm.name = ''
+}
+
+async function updateAssetManufacturer(manufacturerId) {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request(`/asset-manufacturers/${manufacturerId}`, {
+      method: 'PUT',
+      headers: {
+        ...scopedAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: assetManufacturerEditForm.name,
+      }),
+    })
+
+    await loadAssetManufacturers()
+    cancelEditingAssetManufacturer()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function deleteAssetManufacturer(manufacturerId) {
+  const manufacturer = assetManufacturers.value.find((item) => item.id === manufacturerId)
+  if (!manufacturer || !canManageAssetManufacturer(manufacturer)) {
+    setMessage('You can only delete manufacturers owned by your tenant.')
+    return
+  }
+
+  const manufacturerName = assetManufacturers.value.find((manufacturer) => manufacturer.id === manufacturerId)?.name || 'this manufacturer'
+  if (!window.confirm(`Delete ${manufacturerName}?`)) {
+    return
+  }
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request(`/asset-manufacturers/${manufacturerId}`, {
+      method: 'DELETE',
+      headers: scopedAuthHeaders(),
+    })
+
+    if (assetManufacturerEditForm.id === manufacturerId) {
+      cancelEditingAssetManufacturer()
+    }
+
+    await loadAssetManufacturers()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -2016,6 +2204,8 @@ onUnmounted(() => {
 
 <template>
   <main class="app-shell" :class="{ 'app-shell--framed': isAuthenticated && !isSignInPage }">
+    <Sonner />
+
     <section v-if="isSignInPage" class="workspace">
       <header class="topbar">
         <div>
@@ -2036,14 +2226,15 @@ onUnmounted(() => {
         <p class="app-version app-version--auth">{{ APP_VERSION }}</p>
       </section>
 
-      <Card v-if="message" :class="['status-message', `status-message--${messageTone}`]" role="status">
-        <CardContent>{{ message }}</CardContent>
-      </Card>
     </section>
 
-    <section v-else-if="protectedRouteActive" class="app-frame">
+    <section
+      v-else-if="protectedRouteActive"
+      class="app-frame"
+      :class="{ 'app-frame--top-menu': isTopMenuLayout }"
+    >
       <aside
-        v-if="isAuthenticated"
+        v-if="isAuthenticated && !isTopMenuLayout"
         class="left-menu"
         :class="{ 'left-menu--collapsed': isSidebarCollapsed && !isMobileViewport }"
         aria-label="Primary navigation"
@@ -2190,6 +2381,14 @@ onUnmounted(() => {
                   <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
                 </div>
                 <button
+                  class="menu-item menu-item--submenu"
+                  type="button"
+                  @click="setMenuLayout('topbar')"
+                >
+                  <PanelTop class="menu-icon" />
+                  <span>Use top bar menu</span>
+                </button>
+                <button
                   class="menu-item menu-item--submenu menu-item--danger"
                   type="button"
                   @click="signOut"
@@ -2199,6 +2398,19 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
+
+            <button
+              class="menu-item menu-item--footer-menu"
+              type="button"
+              aria-label="Open docs"
+              @click="openDocs"
+            >
+              <BookOpen class="menu-icon" />
+              <div class="menu-footer-trigger-copy">
+                <strong>Docs</strong>
+                <span class="menu-footer-trigger-value">Project docs</span>
+              </div>
+            </button>
           </div>
           <div class="menu-footer-actions">
             <span class="app-version">{{ APP_VERSION }}</span>
@@ -2216,6 +2428,127 @@ onUnmounted(() => {
         </div>
       </aside>
 
+      <header v-if="isAuthenticated && isTopMenuLayout" class="top-menu" aria-label="Application menu">
+        <div class="top-menu-brand">
+          <span class="menu-logo">N</span>
+          <div>
+            <strong>Nexus</strong>
+            <span>by McGuire Technology</span>
+          </div>
+        </div>
+
+        <div class="top-menu-search">
+          <Input
+            v-model="menuFilter"
+            class="menu-search-input"
+            type="search"
+            placeholder="Filter navigation"
+            aria-label="Filter navigation"
+          />
+        </div>
+
+        <nav class="top-menu-nav" aria-label="Primary navigation">
+          <div v-for="group in groupedMenu" :key="group.id" class="menu-item-group top-menu-group">
+            <button
+              class="menu-item menu-item--top-level top-menu-item"
+              :class="{ active: group.active }"
+              type="button"
+              :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
+              @click="runTopLevelGroup(group)"
+            >
+              <component :is="group.icon" class="menu-icon" />
+              <span>{{ group.label }}</span>
+            </button>
+
+            <div
+              v-if="group.items.length > 0"
+              class="menu-popout top-menu-popout"
+              role="menu"
+              :aria-label="`${group.label} submenu`"
+            >
+              <template v-for="item in group.items" :key="`top-${group.id}-${item.label}-${item.type}`">
+                <p v-if="item.type === 'header'" class="menu-popout-header">{{ item.label }}</p>
+                <button
+                  v-else
+                  class="menu-item menu-item--submenu"
+                  :class="{ active: item.active }"
+                  type="button"
+                  @click="runGroupedMenuItem(item)"
+                >
+                  <component :is="item.icon" class="menu-icon" />
+                  <span>{{ item.label }}</span>
+                </button>
+              </template>
+            </div>
+          </div>
+        </nav>
+
+        <div class="top-menu-actions">
+          <div v-if="tenantFilterOptions.length > 0" class="menu-item-group top-menu-group">
+            <button class="menu-item top-menu-action" type="button" :disabled="isLoading">
+              <Building2 class="menu-icon" />
+              <span>{{ selectedTenantFilterLabel }}</span>
+            </button>
+            <div class="menu-popout top-menu-popout top-menu-popout--right" role="menu" aria-label="Tenant filter menu">
+              <div class="menu-popout-header-group">
+                <p class="menu-popout-header">Tenants</p>
+                <p class="menu-popout-caption">Manage tenants and choose what tenant data the app loads.</p>
+              </div>
+              <button class="menu-item menu-item--submenu" :class="{ active: isTenantsPage }" type="button" @click="pushPath('/tenants')">
+                <span>Manage tenants</span>
+              </button>
+              <button
+                v-for="option in tenantFilterOptions"
+                :key="option.value"
+                class="menu-item menu-item--submenu"
+                :class="{ active: option.value === selectedTenantFilter }"
+                type="button"
+                @click="handleTenantFilterChange(option.value)"
+              >
+                <span>{{ option.label }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="menu-item-group top-menu-group">
+            <button class="menu-item top-menu-action" type="button">
+              <UserRound class="menu-icon" />
+              <span>{{ currentUser.username }}</span>
+            </button>
+            <div class="menu-popout top-menu-popout top-menu-popout--right" role="menu" aria-label="User menu">
+              <div class="menu-popout-header-group">
+                <p class="menu-popout-header">User</p>
+                <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
+              </div>
+              <button
+                v-if="!isMobileViewport"
+                class="menu-item menu-item--submenu"
+                type="button"
+                @click="setMenuLayout('sidebar')"
+              >
+                <PanelLeftOpen class="menu-icon" />
+                <span>Use sidebar menu</span>
+              </button>
+              <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
+                <LogOut class="menu-icon" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            class="menu-item top-menu-action"
+            type="button"
+            aria-label="Open docs"
+            title="Docs"
+            @click="openDocs"
+          >
+            <BookOpen class="menu-icon" />
+            <span>Docs</span>
+          </button>
+        </div>
+      </header>
+
       <div
         v-if="isAddSheetOpen && canOpenAddSheet && !isAddSheetPinned"
         class="add-sheet-backdrop"
@@ -2223,7 +2556,11 @@ onUnmounted(() => {
         @click="requestCloseAddSheet"
       ></div>
 
-      <div v-if="isAddSheetOpen && canOpenAddSheet" class="add-sheet-global-actions">
+      <div
+        v-if="isAddSheetOpen && canOpenAddSheet"
+        class="add-sheet-global-actions"
+        :style="{ right: `calc(14px + ${addSheetRightOffset})` }"
+      >
         <button
           class="add-sheet-pin"
           type="button"
@@ -2239,7 +2576,8 @@ onUnmounted(() => {
 
       <section
         class="app-content"
-        :class="{ 'app-content--sheet-pinned': isAddSheetOpen && isAddSheetPinned && !isMobileViewport }"
+        :class="{ 'app-content--sheet-stacked': activeSheetCount > 0 }"
+        :style="{ '--sheet-stack-offset': contentSheetOffset, '--add-sheet-right-offset': addSheetRightOffset }"
       >
         <section v-if="!isAuthenticated" class="auth-layout" aria-label="Authentication">
           <AuthPanel
@@ -2268,7 +2606,7 @@ onUnmounted(() => {
                   <CardTitle>{{ currentUser.username }}</CardTitle>
                   <CardDescription>{{ currentUser.email }}</CardDescription>
                 </CardHeader>
-                <CardFooter class="gap-2">
+                <CardFooter class="dashboard-actions gap-2">
                   <Button variant="outline" @click="pushPath('/assets')">Assets</Button>
                   <Button variant="outline" @click="pushPath('/asset-models')">Models</Button>
                   <Button variant="outline" @click="pushPath('/tenants')">Tenants</Button>
@@ -2441,7 +2779,7 @@ onUnmounted(() => {
             </section>
           </section>
 
-          <section v-else-if="isAssetModelsPage" class="workspace">
+          <section v-else-if="isAssetModelsPage" class="workspace workspace--wide">
             <header class="topbar">
               <div>
                 <p class="eyebrow">Assets module</p>
@@ -2530,41 +2868,109 @@ onUnmounted(() => {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Asset models</CardTitle>
-                  <CardDescription>{{ assetModels.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Manufacturer</TableHead>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Tracking</TableHead>
-                        <TableHead>End of support</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="assetModel in assetModels" :key="assetModel.id">
-                        <TableCell>{{ assetTypeName(assetModel.asset_type_id) }}</TableCell>
-                        <TableCell>{{ assetManufacturerName(assetModel.manufacturer_id) }}</TableCell>
-                        <TableCell>{{ assetModel.name }}</TableCell>
-                        <TableCell>{{ assetModel.tracking_type }}</TableCell>
-                        <TableCell>{{ assetModelEndOfSupportDisplay(assetModel) }}</TableCell>
-                        <TableCell>{{ assetModel.id }}</TableCell>
-                        <TableCell>{{ formatDate(assetModel.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assetModels.length === 0">
-                        <TableCell colspan="7">No asset models yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
+              <div class="master-detail-layout" :class="{ 'master-detail-layout--open': focusedAssetModel }">
+                <Card class="master-panel">
+                  <CardHeader>
+                    <CardTitle>Asset models</CardTitle>
+                    <CardDescription>{{ assetModels.length }} tracked records</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div v-if="assetModels.length === 0" class="record-empty-state">No asset models yet.</div>
+                    <div v-else class="object-cards-grid">
+                      <Card
+                        v-for="assetModel in assetModels"
+                        :key="assetModel.id"
+                        class="object-record-card object-record-card--clickable"
+                        :class="{ 'object-record-card--selected': focusedAssetModel?.id === assetModel.id }"
+                        @click="openAssetModelDetail(assetModel)"
+                      >
+                        <CardHeader class="object-record-card__header">
+                          <h3 class="object-record-card__title">{{ assetModel.name }}</h3>
+                          <p class="object-record-card__meta">{{ assetManufacturerName(assetModel.manufacturer_id) }}</p>
+                        </CardHeader>
+                        <CardContent class="object-record-card__body">
+                          <dl class="object-record-card__details">
+                            <div class="object-record-card__detail">
+                              <dt>Type</dt>
+                              <dd>{{ assetTypeName(assetModel.asset_type_id) }}</dd>
+                            </div>
+                            <div class="object-record-card__detail">
+                              <dt>Tracking</dt>
+                              <dd>{{ formatFieldName(assetModel.tracking_type) }}</dd>
+                            </div>
+                            <div class="object-record-card__detail">
+                              <dt>End of support</dt>
+                              <dd>{{ assetModelEndOfSupportDisplay(assetModel) || '-' }}</dd>
+                            </div>
+                            <div class="object-record-card__detail">
+                              <dt>Tenant ID</dt>
+                              <dd>{{ assetModel.tenant_id }}</dd>
+                            </div>
+                          </dl>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <aside v-if="focusedAssetModel" class="detail-pane" aria-label="Asset model detail">
+                  <div class="detail-pane-header">
+                    <div>
+                      <p class="eyebrow">Asset model</p>
+                      <h2 class="detail-pane-title">{{ focusedAssetModel.name }}</h2>
+                      <p class="detail-pane-meta">{{ formatFieldName(focusedAssetModel.tracking_type) }}</p>
+                    </div>
+                    <button class="detail-pane-close" type="button" aria-label="Close detail" @click="closeAssetModelDetail">
+                      ×
+                    </button>
+                  </div>
+
+                  <div class="detail-pane-body">
+                    <dl class="detail-field-list" aria-label="Asset model fields">
+                      <div>
+                        <dt>Type</dt>
+                        <dd>{{ assetTypeName(focusedAssetModel.asset_type_id) }}</dd>
+                      </div>
+                      <div>
+                        <dt>Manufacturer</dt>
+                        <dd>{{ assetManufacturerName(focusedAssetModel.manufacturer_id) }}</dd>
+                      </div>
+                      <div>
+                        <dt>End of support</dt>
+                        <dd>{{ assetModelEndOfSupportDisplay(focusedAssetModel) || '-' }}</dd>
+                      </div>
+                      <div>
+                        <dt>ID</dt>
+                        <dd>{{ focusedAssetModel.id }}</dd>
+                      </div>
+                    </dl>
+
+                    <section>
+                      <h3 class="detail-pane-section-title">Assets</h3>
+                      <p class="detail-pane-section-count">{{ focusedAssetModelAssets.length }} asset{{ focusedAssetModelAssets.length === 1 ? '' : 's' }}</p>
+                      <div v-if="focusedAssetModelAssets.length === 0" class="record-empty-state">
+                        No assets reference this model.
+                      </div>
+                      <Table v-else>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Name</TableHead>
+                            <TableHead>Serial</TableHead>
+                            <TableHead>Qty</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          <TableRow v-for="asset in focusedAssetModelAssets" :key="asset.id">
+                            <TableCell>{{ asset.name }}</TableCell>
+                            <TableCell>{{ asset.serial_number || '-' }}</TableCell>
+                            <TableCell>{{ asset.quantity }}</TableCell>
+                          </TableRow>
+                        </TableBody>
+                      </Table>
+                    </section>
+                  </div>
+                </aside>
+              </div>
             </section>
           </section>
 
@@ -2621,33 +3027,33 @@ onUnmounted(() => {
                   <CardDescription>{{ assetTypes.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>EOS label</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="assetType in assetTypes" :key="assetType.id">
-                        <TableCell>{{ assetType.name }}</TableCell>
-                        <TableCell>{{ assetType.end_of_support_label || '' }}</TableCell>
-                        <TableCell>{{ assetType.id }}</TableCell>
-                        <TableCell>{{ formatDate(assetType.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assetTypes.length === 0">
-                        <TableCell colspan="4">No asset types yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="assetTypes.length === 0" class="record-empty-state">No asset types yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="assetType in assetTypes" :key="assetType.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ assetType.name }}</h3>
+                        <p class="object-record-card__meta">{{ formatDate(assetType.created_at) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>EOS label</dt>
+                            <dd>{{ assetType.end_of_support_label || '-' }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ assetType.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
           </section>
 
-          <section v-else-if="isAssetManufacturersPage" class="workspace">
+          <section v-else-if="isAssetManufacturersPage" class="workspace workspace--wide">
             <header class="topbar">
               <div>
                 <p class="eyebrow">Assets module</p>
@@ -2687,33 +3093,135 @@ onUnmounted(() => {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Asset manufacturers</CardTitle>
-                  <CardDescription>{{ assetManufacturers.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="manufacturer in assetManufacturers" :key="manufacturer.id">
-                        <TableCell>{{ manufacturer.name }}</TableCell>
-                        <TableCell>{{ manufacturer.id }}</TableCell>
-                        <TableCell>{{ formatDate(manufacturer.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assetManufacturers.length === 0">
-                        <TableCell colspan="3">No asset manufacturers yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
+              <div class="master-detail-layout" :class="{ 'master-detail-layout--open': selectedManufacturer }">
+                <Card class="master-panel">
+                  <CardHeader>
+                    <CardTitle>Asset manufacturers</CardTitle>
+                    <CardDescription>{{ assetManufacturers.length }} tracked records</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div v-if="assetManufacturers.length === 0" class="record-empty-state">No asset manufacturers yet.</div>
+                    <div v-else class="asset-cards-grid master-record-grid">
+                      <Card
+                        v-for="manufacturer in assetManufacturers"
+                        :key="manufacturer.id"
+                        class="manufacturer-record-card"
+                        :class="{
+                          'manufacturer-record-card--shared': !canManageAssetManufacturer(manufacturer),
+                          'manufacturer-record-card--selected': selectedManufacturer?.id === manufacturer.id,
+                          'manufacturer-record-card--clickable': !assetManufacturerEditForm.id,
+                        }"
+                        @click="openManufacturerDetail(manufacturer)"
+                      >
+                        <CardHeader class="manufacturer-record-card__header">
+                          <template v-if="assetManufacturerEditForm.id === manufacturer.id">
+                            <Input
+                              v-model="assetManufacturerEditForm.name"
+                              autocomplete="off"
+                              maxlength="120"
+                              required
+                              @click.stop
+                            />
+                          </template>
+                          <template v-else>
+                            <div class="manufacturer-record-card__title-row">
+                              <h3 class="manufacturer-record-card__name">{{ manufacturer.name }}</h3>
+                              <span v-if="!canManageAssetManufacturer(manufacturer)" class="manufacturer-record-card__badge">Shared</span>
+                            </div>
+                          </template>
+                          <p class="manufacturer-record-card__meta">{{ formatDate(manufacturer.created_at) }}</p>
+                        </CardHeader>
+
+                        <CardFooter v-if="canManageAssetManufacturer(manufacturer)" class="manufacturer-record-card__actions">
+                          <template v-if="assetManufacturerEditForm.id === manufacturer.id">
+                            <Button
+                              type="button"
+                              :disabled="isLoading || !assetManufacturerEditForm.name.trim()"
+                              @click.stop="updateAssetManufacturer(manufacturer.id)"
+                            >
+                              Save
+                            </Button>
+                            <Button type="button" variant="outline" :disabled="isLoading" @click.stop="cancelEditingAssetManufacturer">
+                              Cancel
+                            </Button>
+                          </template>
+                          <template v-else>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              :disabled="isLoading"
+                              @click.stop="startEditingAssetManufacturer(manufacturer)"
+                            >
+                              <Pencil class="manufacturer-record-card__action-icon" />
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              :disabled="isLoading"
+                              @click.stop="deleteAssetManufacturer(manufacturer.id)"
+                            >
+                              <Trash2 class="manufacturer-record-card__action-icon" />
+                              Delete
+                            </Button>
+                          </template>
+                        </CardFooter>
+                      </Card>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <aside v-if="selectedManufacturer" class="detail-pane" aria-label="Manufacturer detail">
+                  <div class="detail-pane-header">
+                    <div>
+                      <p class="eyebrow">Asset manufacturer</p>
+                      <h2 class="detail-pane-title">{{ selectedManufacturer.name }}</h2>
+                      <p class="detail-pane-meta">{{ formatDate(selectedManufacturer.created_at) }}</p>
+                    </div>
+                    <button class="detail-pane-close" type="button" aria-label="Close detail" @click="closeManufacturerDetail">
+                      ×
+                    </button>
+                  </div>
+
+                  <div class="detail-pane-body">
+                    <section>
+                      <h3 class="detail-pane-section-title">Asset models</h3>
+                      <p class="detail-pane-section-count">{{ selectedManufacturerModels.length }} model{{ selectedManufacturerModels.length === 1 ? '' : 's' }}</p>
+                      <div v-if="selectedManufacturerModels.length === 0" class="record-empty-state">
+                        No asset models reference this manufacturer.
+                      </div>
+                      <Table v-else>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Name</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead>Tracking</TableHead>
+                            <TableHead class="shortcut-table-head">Open</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          <TableRow v-for="model in selectedManufacturerModels" :key="model.id">
+                            <TableCell>{{ model.name }}</TableCell>
+                            <TableCell>{{ assetTypeName(model.asset_type_id) }}</TableCell>
+                            <TableCell>{{ formatFieldName(model.tracking_type) }}</TableCell>
+                            <TableCell class="shortcut-table-cell">
+                              <button
+                                class="object-shortcut-button"
+                                type="button"
+                                :aria-label="`Open ${model.name} in asset models`"
+                                :title="`Open ${model.name} in asset models`"
+                                @click="navigateToAssetModel(model)"
+                              >
+                                <ExternalLink class="object-shortcut-icon" />
+                              </button>
+                            </TableCell>
+                          </TableRow>
+                        </TableBody>
+                      </Table>
+                    </section>
+                  </div>
+                </aside>
+              </div>
             </section>
           </section>
 
@@ -2823,6 +3331,10 @@ onUnmounted(() => {
                           <div class="asset-record-card__detail">
                             <dt>{{ assetCardEndOfSupportLabel(asset.model_id) }}</dt>
                             <dd>{{ assetCardEndOfSupportValue(asset.model_id) }}</dd>
+                          </div>
+                          <div class="asset-record-card__detail">
+                            <dt>Tenant ID</dt>
+                            <dd>{{ asset.tenant_id }}</dd>
                           </div>
                           <div class="asset-record-card__detail">
                             <dt>Created</dt>
@@ -2946,33 +3458,37 @@ onUnmounted(() => {
                   <CardDescription>{{ assetAssignments.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Asset</TableHead>
-                        <TableHead>Owner</TableHead>
-                        <TableHead>Start</TableHead>
-                        <TableHead>End</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="assignment in assetAssignments" :key="assignment.id">
-                        <TableCell>{{ assetName(assignment.asset_id) }}</TableCell>
-                        <TableCell>
+                  <div v-if="assetAssignments.length === 0" class="record-empty-state">No assignments yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="assignment in assetAssignments" :key="assignment.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ assetName(assignment.asset_id) }}</h3>
+                        <p class="object-record-card__meta">
                           {{
                             assignment.location_id
                               ? locationName(assignment.location_id)
                               : personName(assignment.person_id)
                           }}
-                        </TableCell>
-                        <TableCell>{{ assignment.start_date }}</TableCell>
-                        <TableCell>{{ assignment.end_date || '' }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assetAssignments.length === 0">
-                        <TableCell colspan="4">No assignments yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                        </p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Start</dt>
+                            <dd>{{ assignment.start_date }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>End</dt>
+                            <dd>{{ assignment.end_date || '-' }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Tenant ID</dt>
+                            <dd>{{ assignment.tenant_id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3118,33 +3634,37 @@ onUnmounted(() => {
                   <CardDescription>{{ assetCirculations.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Asset</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Target</TableHead>
-                        <TableHead>Occurred</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="circulation in assetCirculations" :key="circulation.id">
-                        <TableCell>{{ assetName(circulation.asset_id) }}</TableCell>
-                        <TableCell>{{ formatFieldName(circulation.circulation_type) }}</TableCell>
-                        <TableCell>
-                          {{
-                            circulation.location_id
-                              ? locationName(circulation.location_id)
-                              : personName(circulation.person_id)
-                          }}
-                        </TableCell>
-                        <TableCell>{{ formatDate(circulation.occurred_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assetCirculations.length === 0">
-                        <TableCell colspan="4">No circulations yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="assetCirculations.length === 0" class="record-empty-state">No circulations yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="circulation in assetCirculations" :key="circulation.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ assetName(circulation.asset_id) }}</h3>
+                        <p class="object-record-card__meta">{{ formatFieldName(circulation.circulation_type) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Target</dt>
+                            <dd>
+                              {{
+                                circulation.location_id
+                                  ? locationName(circulation.location_id)
+                                  : personName(circulation.person_id)
+                              }}
+                            </dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Occurred</dt>
+                            <dd>{{ formatDate(circulation.occurred_at) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Tenant ID</dt>
+                            <dd>{{ circulation.tenant_id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3266,33 +3786,39 @@ onUnmounted(() => {
                   <CardDescription>{{ assetRepairs.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Asset</TableHead>
-                        <TableHead>Title</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Priority</TableHead>
-                        <TableHead>Location</TableHead>
-                        <TableHead>Reported</TableHead>
-                        <TableHead>Resolved</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="repair in assetRepairs" :key="repair.id">
-                        <TableCell>{{ assetName(repair.asset_id) }}</TableCell>
-                        <TableCell>{{ repair.title }}</TableCell>
-                        <TableCell>{{ formatFieldName(repair.status) }}</TableCell>
-                        <TableCell>{{ formatFieldName(repair.priority) }}</TableCell>
-                        <TableCell>{{ repair.location_id ? locationName(repair.location_id) : '' }}</TableCell>
-                        <TableCell>{{ formatDate(repair.reported_at) }}</TableCell>
-                        <TableCell>{{ repair.resolved_at ? formatDate(repair.resolved_at) : '' }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="assetRepairs.length === 0">
-                        <TableCell colspan="7">No repairs yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="assetRepairs.length === 0" class="record-empty-state">No repairs yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="repair in assetRepairs" :key="repair.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ repair.title }}</h3>
+                        <p class="object-record-card__meta">{{ assetName(repair.asset_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Status</dt>
+                            <dd>{{ formatFieldName(repair.status) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Priority</dt>
+                            <dd>{{ formatFieldName(repair.priority) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Location</dt>
+                            <dd>{{ repair.location_id ? locationName(repair.location_id) : '-' }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Reported</dt>
+                            <dd>{{ formatDate(repair.reported_at) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Resolved</dt>
+                            <dd>{{ repair.resolved_at ? formatDate(repair.resolved_at) : '-' }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3375,27 +3901,27 @@ onUnmounted(() => {
                   <CardDescription>{{ locations.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Parent</TableHead>
-                        <TableHead>ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="location in locations" :key="location.id">
-                        <TableCell>{{ location.name }}</TableCell>
-                        <TableCell>{{ locationTypeName(location.type_id) }}</TableCell>
-                        <TableCell>{{ location.parent_id ? locationName(location.parent_id) : '' }}</TableCell>
-                        <TableCell>{{ location.id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="locations.length === 0">
-                        <TableCell colspan="4">No locations yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="locations.length === 0" class="record-empty-state">No locations yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="location in locations" :key="location.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ location.name }}</h3>
+                        <p class="object-record-card__meta">{{ locationTypeName(location.type_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Parent</dt>
+                            <dd>{{ location.parent_id ? locationName(location.parent_id) : '-' }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ location.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3447,25 +3973,23 @@ onUnmounted(() => {
                   <CardDescription>{{ locationTypes.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="locationType in locationTypes" :key="locationType.id">
-                        <TableCell>{{ locationType.name }}</TableCell>
-                        <TableCell>{{ locationType.id }}</TableCell>
-                        <TableCell>{{ formatDate(locationType.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="locationTypes.length === 0">
-                        <TableCell colspan="3">No location types yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="locationTypes.length === 0" class="record-empty-state">No location types yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="locationType in locationTypes" :key="locationType.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ locationType.name }}</h3>
+                        <p class="object-record-card__meta">{{ formatDate(locationType.created_at) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ locationType.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3505,23 +4029,23 @@ onUnmounted(() => {
                   <CardDescription>{{ persons.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Current identity ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="person in persons" :key="person.id">
-                        <TableCell>{{ person.id }}</TableCell>
-                        <TableCell>{{ person.current_identity_id || 'None' }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="persons.length === 0">
-                        <TableCell colspan="2">No people yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="persons.length === 0" class="record-empty-state">No people yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="person in persons" :key="person.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ personName(person.id) }}</h3>
+                        <p class="object-record-card__meta">{{ person.id }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Current identity ID</dt>
+                            <dd>{{ person.current_identity_id || 'None' }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3605,27 +4129,25 @@ onUnmounted(() => {
                   <CardDescription>{{ identities.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>First name</TableHead>
-                        <TableHead>Middle name</TableHead>
-                        <TableHead>Last name</TableHead>
-                        <TableHead>Person ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="identity in identities" :key="identity.id">
-                        <TableCell>{{ identity.first_name }}</TableCell>
-                        <TableCell>{{ identity.middle_name || '' }}</TableCell>
-                        <TableCell>{{ identity.last_name }}</TableCell>
-                        <TableCell>{{ identity.person_id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="identities.length === 0">
-                        <TableCell colspan="4">No identities yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="identities.length === 0" class="record-empty-state">No identities yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="identity in identities" :key="identity.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">
+                          {{ identity.first_name }} {{ identity.middle_name || '' }} {{ identity.last_name }}
+                        </h3>
+                        <p class="object-record-card__meta">{{ identity.person_id }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ identity.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3672,25 +4194,23 @@ onUnmounted(() => {
                   <CardDescription>{{ schools.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="school in schools" :key="school.id">
-                        <TableCell>{{ school.name }}</TableCell>
-                        <TableCell>{{ school.id }}</TableCell>
-                        <TableCell>{{ formatDate(school.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="schools.length === 0">
-                        <TableCell colspan="3">No schools yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="schools.length === 0" class="record-empty-state">No schools yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="school in schools" :key="school.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ school.name }}</h3>
+                        <p class="object-record-card__meta">{{ formatDate(school.created_at) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ school.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3747,27 +4267,23 @@ onUnmounted(() => {
                   <CardDescription>{{ schoolYears.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Start</TableHead>
-                        <TableHead>End</TableHead>
-                        <TableHead>ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="schoolYear in schoolYears" :key="schoolYear.id">
-                        <TableCell>{{ schoolYear.name }}</TableCell>
-                        <TableCell>{{ schoolYear.start }}</TableCell>
-                        <TableCell>{{ schoolYear.end }}</TableCell>
-                        <TableCell>{{ schoolYear.id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="schoolYears.length === 0">
-                        <TableCell colspan="4">No school years yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="schoolYears.length === 0" class="record-empty-state">No school years yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="schoolYear in schoolYears" :key="schoolYear.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ schoolYear.name }}</h3>
+                        <p class="object-record-card__meta">{{ schoolYear.start }} - {{ schoolYear.end }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ schoolYear.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3846,27 +4362,27 @@ onUnmounted(() => {
                   <CardDescription>{{ schoolCalendars.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>School</TableHead>
-                        <TableHead>Calendar</TableHead>
-                        <TableHead>ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="schoolCalendar in schoolCalendars" :key="schoolCalendar.id">
-                        <TableCell>{{ schoolCalendar.name }}</TableCell>
-                        <TableCell>{{ schoolName(schoolCalendar.school_id) }}</TableCell>
-                        <TableCell>{{ schoolYearName(schoolCalendar.calendar_id) }}</TableCell>
-                        <TableCell>{{ schoolCalendar.id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="schoolCalendars.length === 0">
-                        <TableCell colspan="4">No school calendars yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="schoolCalendars.length === 0" class="record-empty-state">No school calendars yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="schoolCalendar in schoolCalendars" :key="schoolCalendar.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ schoolCalendar.name }}</h3>
+                        <p class="object-record-card__meta">{{ schoolName(schoolCalendar.school_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Calendar</dt>
+                            <dd>{{ schoolYearName(schoolCalendar.calendar_id) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ schoolCalendar.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -3947,25 +4463,23 @@ onUnmounted(() => {
                   <CardDescription>{{ schoolEnrollments.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Person ID</TableHead>
-                        <TableHead>Calendar</TableHead>
-                        <TableHead>ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="schoolEnrollment in schoolEnrollments" :key="schoolEnrollment.id">
-                        <TableCell>{{ schoolEnrollment.person_id }}</TableCell>
-                        <TableCell>{{ schoolCalendarName(schoolEnrollment.calendar_id) }}</TableCell>
-                        <TableCell>{{ schoolEnrollment.id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="schoolEnrollments.length === 0">
-                        <TableCell colspan="3">No school enrollments yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="schoolEnrollments.length === 0" class="record-empty-state">No school enrollments yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="schoolEnrollment in schoolEnrollments" :key="schoolEnrollment.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ personName(schoolEnrollment.person_id) }}</h3>
+                        <p class="object-record-card__meta">{{ schoolCalendarName(schoolEnrollment.calendar_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ schoolEnrollment.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -4037,27 +4551,23 @@ onUnmounted(() => {
                   <CardDescription>{{ schoolEmployments.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Person ID</TableHead>
-                        <TableHead>Start date</TableHead>
-                        <TableHead>End date</TableHead>
-                        <TableHead>ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="schoolEmployment in schoolEmployments" :key="schoolEmployment.id">
-                        <TableCell>{{ schoolEmployment.person_id }}</TableCell>
-                        <TableCell>{{ schoolEmployment.start_date }}</TableCell>
-                        <TableCell>{{ schoolEmployment.end_date || 'Active' }}</TableCell>
-                        <TableCell>{{ schoolEmployment.id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="schoolEmployments.length === 0">
-                        <TableCell colspan="4">No school employments yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="schoolEmployments.length === 0" class="record-empty-state">No school employments yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="schoolEmployment in schoolEmployments" :key="schoolEmployment.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ personName(schoolEmployment.person_id) }}</h3>
+                        <p class="object-record-card__meta">{{ schoolEmployment.start_date }} - {{ schoolEmployment.end_date || 'Active' }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ schoolEmployment.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -4144,32 +4654,35 @@ onUnmounted(() => {
                   <CardDescription>{{ schoolEmploymentAssignments.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Person ID</TableHead>
-                        <TableHead>School</TableHead>
-                        <TableHead>Start date</TableHead>
-                        <TableHead>End date</TableHead>
-                        <TableHead>ID</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow
-                        v-for="schoolEmploymentAssignment in schoolEmploymentAssignments"
-                        :key="schoolEmploymentAssignment.id"
-                      >
-                        <TableCell>{{ schoolEmploymentAssignment.person_id }}</TableCell>
-                        <TableCell>{{ schoolName(schoolEmploymentAssignment.school_id) }}</TableCell>
-                        <TableCell>{{ schoolEmploymentAssignment.start_date }}</TableCell>
-                        <TableCell>{{ schoolEmploymentAssignment.end_date || 'Active' }}</TableCell>
-                        <TableCell>{{ schoolEmploymentAssignment.id }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="schoolEmploymentAssignments.length === 0">
-                        <TableCell colspan="5">No school employment assignments yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="schoolEmploymentAssignments.length === 0" class="record-empty-state">No school employment assignments yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card
+                      v-for="schoolEmploymentAssignment in schoolEmploymentAssignments"
+                      :key="schoolEmploymentAssignment.id"
+                      class="object-record-card"
+                    >
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ personName(schoolEmploymentAssignment.person_id) }}</h3>
+                        <p class="object-record-card__meta">{{ schoolName(schoolEmploymentAssignment.school_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Start</dt>
+                            <dd>{{ schoolEmploymentAssignment.start_date }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>End</dt>
+                            <dd>{{ schoolEmploymentAssignment.end_date || 'Active' }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ schoolEmploymentAssignment.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -4288,24 +4801,27 @@ onUnmounted(() => {
                   <CardDescription>{{ users.length }} registered accounts</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Username</TableHead>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Person ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="user in users" :key="user.id">
-                        <TableCell>{{ user.username }}</TableCell>
-                        <TableCell>{{ user.email }}</TableCell>
-                        <TableCell>{{ user.person_id || '' }}</TableCell>
-                        <TableCell>{{ formatDate(user.created_at) }}</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="users.length === 0" class="record-empty-state">No users available.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="user in users" :key="user.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ user.username }}</h3>
+                        <p class="object-record-card__meta">{{ user.email }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Person ID</dt>
+                            <dd>{{ user.person_id || '-' }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Created</dt>
+                            <dd>{{ formatDate(user.created_at) }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
@@ -4352,25 +4868,23 @@ onUnmounted(() => {
                   <CardDescription>{{ userGroups.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="userGroup in userGroups" :key="userGroup.id">
-                        <TableCell>{{ userGroup.name }}</TableCell>
-                        <TableCell>{{ userGroup.id }}</TableCell>
-                        <TableCell>{{ formatDate(userGroup.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="userGroups.length === 0">
-                        <TableCell colspan="3">No user groups yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="userGroups.length === 0" class="record-empty-state">No user groups yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="userGroup in userGroups" :key="userGroup.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ userGroup.name }}</h3>
+                        <p class="object-record-card__meta">{{ formatDate(userGroup.created_at) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ userGroup.id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
                 <CardFooter>
                   <Button variant="outline" @click="pushPath('/user-group-memberships')">
@@ -4449,36 +4963,33 @@ onUnmounted(() => {
                   <CardDescription>{{ userGroupMemberships.length }} tracked records</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>User</TableHead>
-                        <TableHead>Group</TableHead>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow v-for="membership in userGroupMemberships" :key="membership.id">
-                        <TableCell>{{ userName(membership.user_id) }}</TableCell>
-                        <TableCell>{{ userGroupName(membership.user_group_id) }}</TableCell>
-                        <TableCell>{{ membership.id }}</TableCell>
-                        <TableCell>{{ formatDate(membership.created_at) }}</TableCell>
-                      </TableRow>
-                      <TableRow v-if="userGroupMemberships.length === 0">
-                        <TableCell colspan="4">No user group memberships yet.</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <div v-if="userGroupMemberships.length === 0" class="record-empty-state">No user group memberships yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card v-for="membership in userGroupMemberships" :key="membership.id" class="object-record-card">
+                      <CardHeader class="object-record-card__header">
+                        <h3 class="object-record-card__title">{{ userName(membership.user_id) }}</h3>
+                        <p class="object-record-card__meta">{{ userGroupName(membership.user_group_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>ID</dt>
+                            <dd>{{ membership.id }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Created</dt>
+                            <dd>{{ formatDate(membership.created_at) }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </CardContent>
               </Card>
             </section>
           </section>
         </template>
 
-        <Card v-if="message" :class="['status-message', `status-message--${messageTone}`]" role="status">
-          <CardContent>{{ message }}</CardContent>
-        </Card>
       </section>
     </section>
 

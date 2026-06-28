@@ -542,15 +542,23 @@ def ensure_tenant_record_exists(
     record_id: str | None,
     tenant_id: str,
     missing_message: str,
+    include_root_shared: bool = False,
 ) -> None:
     if not record_id:
         return
 
-    row = fetch_one(
-        session,
-        f"SELECT id FROM {table} WHERE id = %s AND tenant_id = %s",
-        (record_id, tenant_id),
-    )
+    if include_root_shared:
+        row = fetch_one(
+            session,
+            f"SELECT id FROM {table} WHERE id = %s AND tenant_id = ANY(%s)",
+            (record_id, [tenant_id, ROOT_TENANT_ID]),
+        )
+    else:
+        row = fetch_one(
+            session,
+            f"SELECT id FROM {table} WHERE id = %s AND tenant_id = %s",
+            (record_id, tenant_id),
+        )
 
     if not row:
         raise HTTPException(
@@ -731,6 +739,19 @@ def resolve_tenant_scope_ids(
         )
 
     return [requested_scope]
+
+
+def resolve_object_tenant_scope_ids(
+    session: Session,
+    request: Request,
+    current_user: UserPublic,
+) -> list[str]:
+    tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+
+    if ROOT_TENANT_ID not in tenant_scope_ids:
+        return [*tenant_scope_ids, ROOT_TENANT_ID]
+
+    return tenant_scope_ids
 
 
 def resolve_tenant_write_id(
@@ -1540,7 +1561,7 @@ def list_asset_manufacturers(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_manufacturer_from_row(row)
             for row in fetch_all(
@@ -1563,9 +1584,13 @@ def list_asset_manufacturers(
 )
 def create_asset_manufacturer(
     asset_manufacturer: AssetManufacturerCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
+
         created_asset_manufacturer_row = None
         try:
             created_asset_manufacturer_row = fetch_one(
@@ -1575,7 +1600,7 @@ def create_asset_manufacturer(
                 VALUES (%s, %s, %s)
                 RETURNING id, tenant_id, name, created_at
                 """,
-                (generate_ulid(), current_user.tenant_id, asset_manufacturer.name.strip()),
+                (generate_ulid(), tenant_id, asset_manufacturer.name.strip()),
             )
             session.commit()
         except IntegrityError as exc:
@@ -1591,10 +1616,116 @@ def create_asset_manufacturer(
     return created_asset_manufacturer
 
 
+@app.put("/asset-manufacturers/{manufacturer_id}", response_model=AssetManufacturerPublic)
+def update_asset_manufacturer(
+    manufacturer_id: str,
+    asset_manufacturer: AssetManufacturerCreate,
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
+
+        existing_asset_manufacturer_row = fetch_one(
+            session,
+            """
+            SELECT id, tenant_id
+            FROM asset_manufacturers
+            WHERE id = %s
+            """,
+            (manufacturer_id,),
+        )
+        if not existing_asset_manufacturer_row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Asset manufacturer not found.",
+            )
+        if str(existing_asset_manufacturer_row["tenant_id"]) != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Selected tenant filter does not match this asset manufacturer.",
+            )
+
+        updated_asset_manufacturer_row = None
+        try:
+            updated_asset_manufacturer_row = fetch_one(
+                session,
+                """
+                UPDATE asset_manufacturers
+                SET name = %s
+                WHERE id = %s AND tenant_id = %s
+                RETURNING id, tenant_id, name, created_at
+                """,
+                (asset_manufacturer.name.strip(), manufacturer_id, tenant_id),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="An asset manufacturer with that name already exists.",
+            )
+
+        updated_asset_manufacturer = asset_manufacturer_from_row(updated_asset_manufacturer_row)
+
+    return updated_asset_manufacturer
+
+
+@app.delete("/asset-manufacturers/{manufacturer_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_asset_manufacturer(
+    manufacturer_id: str,
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    with get_session() as session:
+        tenant_id = resolve_tenant_write_id(session, request, current_user)
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
+
+        row = fetch_one(
+            session,
+            """
+            SELECT id, tenant_id
+            FROM asset_manufacturers
+            WHERE id = %s
+            """,
+            (manufacturer_id,),
+        )
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Asset manufacturer not found.",
+            )
+        if str(row["tenant_id"]) != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Selected tenant filter does not match this asset manufacturer.",
+            )
+
+        try:
+            execute_sql(
+                session,
+                """
+                DELETE FROM asset_manufacturers
+                WHERE id = %s AND tenant_id = %s
+                """,
+                (manufacturer_id, tenant_id),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                foreign_key_message="Asset manufacturer cannot be deleted while referenced by other records.",
+            )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @app.get("/asset-types", response_model=list[AssetTypePublic])
 def list_asset_types(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_type_from_row(row)
             for row in fetch_all(
@@ -1795,7 +1926,7 @@ def create_user_group_membership(
 @app.get("/asset-models", response_model=list[AssetModelPublic])
 def list_asset_models(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_model_from_row(row)
             for row in fetch_all(
@@ -1823,6 +1954,7 @@ def create_asset_model(
             record_id=asset_model.asset_type_id,
             tenant_id=current_user.tenant_id,
             missing_message="Asset type does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -1830,6 +1962,7 @@ def create_asset_model(
             record_id=asset_model.manufacturer_id,
             tenant_id=current_user.tenant_id,
             missing_message="Asset manufacturer does not exist.",
+            include_root_shared=True,
         )
 
         created_asset_model = None
@@ -1878,7 +2011,7 @@ def create_asset_model(
 @app.get("/assets", response_model=list[AssetPublic])
 def list_assets(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_from_row(row)
             for row in fetch_all(
@@ -1905,9 +2038,9 @@ def create_asset(
             """
             SELECT tracking_type
             FROM asset_models
-            WHERE id = %s AND tenant_id = %s
+            WHERE id = %s AND tenant_id = ANY(%s)
             """,
-            (asset.model_id, current_user.tenant_id),
+            (asset.model_id, [current_user.tenant_id, ROOT_TENANT_ID]),
         )
 
         if not asset_model:
@@ -1968,7 +2101,7 @@ def list_asset_assignments(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_assignment_from_row(row)
             for row in fetch_all(
@@ -2012,6 +2145,7 @@ def create_asset_assignment(
             record_id=assignment.asset_id,
             tenant_id=current_user.tenant_id,
             missing_message="Asset does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2019,6 +2153,7 @@ def create_asset_assignment(
             record_id=assignment.person_id,
             tenant_id=current_user.tenant_id,
             missing_message="Person does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2026,6 +2161,7 @@ def create_asset_assignment(
             record_id=assignment.location_id,
             tenant_id=current_user.tenant_id,
             missing_message="Location does not exist.",
+            include_root_shared=True,
         )
 
         created_assignment_row = None
@@ -2070,7 +2206,7 @@ def list_asset_circulations(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_circulation_from_row(row)
             for row in fetch_all(
@@ -2135,6 +2271,7 @@ def create_asset_circulation(
             record_id=circulation.asset_id,
             tenant_id=current_user.tenant_id,
             missing_message="Asset does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2142,6 +2279,7 @@ def create_asset_circulation(
             record_id=circulation.person_id,
             tenant_id=current_user.tenant_id,
             missing_message="Person does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2149,6 +2287,7 @@ def create_asset_circulation(
             record_id=circulation.location_id,
             tenant_id=current_user.tenant_id,
             missing_message="Location does not exist.",
+            include_root_shared=True,
         )
 
         created_circulation_row = None
@@ -2207,7 +2346,7 @@ def create_asset_circulation(
 @app.get("/asset-repairs", response_model=list[AssetRepairPublic])
 def list_asset_repairs(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             asset_repair_from_row(row)
             for row in fetch_all(
@@ -2264,6 +2403,7 @@ def create_asset_repair(
             record_id=repair.asset_id,
             tenant_id=current_user.tenant_id,
             missing_message="Asset does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2271,6 +2411,7 @@ def create_asset_repair(
             record_id=repair.location_id,
             tenant_id=current_user.tenant_id,
             missing_message="Location does not exist.",
+            include_root_shared=True,
         )
 
         created_repair_row = None
@@ -2335,7 +2476,7 @@ def create_asset_repair(
 @app.get("/persons", response_model=list[PersonPublic])
 def list_persons(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             person_from_row(row)
             for row in fetch_all(
@@ -2393,7 +2534,7 @@ def create_person(
 @app.get("/identities", response_model=list[IdentityPublic])
 def list_identities(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             identity_from_row(row)
             for row in fetch_all(
@@ -2469,7 +2610,7 @@ def create_identity(
 @app.get("/schools", response_model=list[SchoolPublic])
 def list_schools(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             school_from_row(row)
             for row in fetch_all(
@@ -2525,7 +2666,7 @@ def list_school_years(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             school_year_from_row(row)
             for row in fetch_all(
@@ -2594,7 +2735,7 @@ def list_school_calendars(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             school_calendar_from_row(row)
             for row in fetch_all(
@@ -2629,6 +2770,7 @@ def create_school_calendar(
             record_id=school_calendar.school_id,
             tenant_id=tenant_id,
             missing_message="School does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2636,6 +2778,7 @@ def create_school_calendar(
             record_id=school_calendar.calendar_id,
             tenant_id=tenant_id,
             missing_message="School year does not exist.",
+            include_root_shared=True,
         )
 
         created_school_calendar_row = None
@@ -2675,7 +2818,7 @@ def list_school_enrollments(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             school_enrollment_from_row(row)
             for row in fetch_all(
@@ -2710,6 +2853,7 @@ def create_school_enrollment(
             record_id=school_enrollment.person_id,
             tenant_id=tenant_id,
             missing_message="Person does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -2717,6 +2861,7 @@ def create_school_enrollment(
             record_id=school_enrollment.calendar_id,
             tenant_id=tenant_id,
             missing_message="School calendar does not exist.",
+            include_root_shared=True,
         )
 
         created_school_enrollment_row = None
@@ -2755,7 +2900,7 @@ def list_school_employments(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             school_employment_from_row(row)
             for row in fetch_all(
@@ -2796,6 +2941,7 @@ def create_school_employment(
             record_id=school_employment.person_id,
             tenant_id=tenant_id,
             missing_message="Person does not exist.",
+            include_root_shared=True,
         )
 
         created_school_employment_row = None
@@ -2839,7 +2985,7 @@ def list_school_employment_assignments(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             school_employment_assignment_from_row(row)
             for row in fetch_all(
@@ -2883,17 +3029,18 @@ def create_school_employment_assignment(
             record_id=school_employment_assignment.person_id,
             tenant_id=tenant_id,
             missing_message="Person does not exist.",
+            include_root_shared=True,
         )
         person_employment = fetch_one(
             session,
             """
             SELECT id
             FROM school_employments
-            WHERE tenant_id = %s AND person_id = %s
+            WHERE tenant_id = ANY(%s) AND person_id = %s
             ORDER BY created_at DESC
             LIMIT 1
             """,
-            (tenant_id, school_employment_assignment.person_id),
+            ([tenant_id, ROOT_TENANT_ID], school_employment_assignment.person_id),
         )
         if not person_employment:
             raise HTTPException(
@@ -2906,6 +3053,7 @@ def create_school_employment_assignment(
             record_id=school_employment_assignment.school_id,
             tenant_id=tenant_id,
             missing_message="School does not exist.",
+            include_root_shared=True,
         )
 
         created_school_employment_assignment_row = None
@@ -2951,7 +3099,7 @@ def list_location_types(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             location_type_from_row(row)
             for row in fetch_all(
@@ -3005,7 +3153,7 @@ def create_location_type(
 @app.get("/locations", response_model=list[LocationPublic])
 def list_locations(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     with get_session() as session:
-        tenant_scope_ids = resolve_tenant_scope_ids(session, request, current_user)
+        tenant_scope_ids = resolve_object_tenant_scope_ids(session, request, current_user)
         return [
             location_from_row(row)
             for row in fetch_all(
@@ -3033,6 +3181,7 @@ def create_location(
             record_id=location.parent_id,
             tenant_id=current_user.tenant_id,
             missing_message="Parent location does not exist.",
+            include_root_shared=True,
         )
         ensure_tenant_record_exists(
             session,
@@ -3040,6 +3189,7 @@ def create_location(
             record_id=location.type_id,
             tenant_id=current_user.tenant_id,
             missing_message="Location type does not exist.",
+            include_root_shared=True,
         )
 
         created_location_row = None

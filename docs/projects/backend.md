@@ -67,7 +67,11 @@ Assets are authenticated API resources with an ULID `id`, required `model_id`, `
 
 Asset assignments are authenticated API resources with an ULID `id`, `asset_id`, either `person_id` or `location_id`, `start_date`, and nullable `end_date`.
 
-Asset transactions are authenticated API resources with an ULID `id`, `asset_id`, `transaction_type`, optional `person_id`, optional `location_id`, `occurred_at`, and optional `notes`. Supported transaction types are `given_to_person`, `moved_to_location`, `received_into_location`, `maintenance`, and `location_confirmation`.
+Asset circulations are authenticated API resources with an ULID `id`, `asset_id`, `circulation_type`, optional `person_id`, optional `location_id`, `occurred_at`, and optional `notes`. Supported circulation types include issuing an asset to a person, returning it, moving it to a location, receiving it at a location, and location confirmation.
+
+Asset repairs are authenticated API resources with an ULID `id`, `asset_id`, `title`, optional `description`, optional `location_id`, `priority`, `status`, `reported_at`, and nullable `resolved_at`.
+
+Most object list endpoints include records from the selected tenant scope plus shared root-tenant catalog records where those records can be referenced by tenant-owned objects.
 
 Default asset routes:
 
@@ -77,8 +81,10 @@ Default asset routes:
 - `POST /assets` creates an asset with `model_id`, `name`, and either `serial_number` or `quantity` depending on the model tracking type.
 - `GET /asset-assignments` returns asset assignment objects for authenticated requests.
 - `POST /asset-assignments` creates an assignment for a person or location.
-- `GET /asset-transactions` returns asset transaction objects for authenticated requests.
-- `POST /asset-transactions` creates an asset transaction event.
+- `GET /asset-circulations` returns asset circulation objects for authenticated requests.
+- `POST /asset-circulations` creates an asset circulation event.
+- `GET /asset-repairs` returns asset repair objects for authenticated requests.
+- `POST /asset-repairs` creates an asset repair record.
 
 ## Locations
 

@@ -15,7 +15,8 @@ The app will be available at the local URL printed by Vite.
 
 When users land on the frontend root path `/`, the app redirects based on local auth state:
 
-- signed out users go to the docs URL
+- signed out users go to the docs URL in production builds
+- signed out users go to `/signin` during local Vite development
 - signed in users go to `/dashboard`
 
 By default, the docs URL is `http://docs.localhost`. Override it with `VITE_DOCS_URL` when the docs are hosted somewhere else.
@@ -32,6 +33,12 @@ By default, the app is routed at `http://app.localhost`.
 
 The docs top navigation links to `http://app.localhost/signin`. Successful sign in and sign up flows land on `/dashboard`.
 
+## Shell and Object Workspaces
+
+Authenticated pages use a responsive application shell. Users can switch between left-sidebar and top-bar navigation from the user menu. Tenant selection, user actions, and docs access live in menu controls instead of the primary object navigation.
+
+Master views use card grids by default. Selecting a master object opens a read-only detail pane in the workspace. Related records in a detail pane use shortcut icons to navigate to that object type's master view with the linked object focused. Edit workflows are reserved for inspector-style UI.
+
 ## User Management
 
 The frontend includes sign up and sign in flows at `/signin`, a signed-in dashboard at `/dashboard`, and authenticated user listing flows at `/users`. The app stores the bearer token in browser local storage and sends it to the API when loading `/users`.
@@ -44,7 +51,9 @@ The frontend also includes authenticated asset listing and creation flows at `/a
 
 The frontend includes authenticated asset assignment flows at `/asset-assignments`. Assignments connect an asset to either a person or location with a start date and optional end date.
 
-The frontend includes authenticated asset transaction flows at `/asset-transactions`. Transactions record events such as giving an asset to a person, moving or receiving it into a location, maintenance, and physical location confirmations.
+The frontend includes authenticated asset circulation flows at `/asset-circulations`. Circulations record events such as issuing an asset to a person, returning it, moving or receiving it into a location, and physical location confirmations.
+
+The frontend includes authenticated asset repair flows at `/asset-repairs`. Repairs track repair title, description, status, priority, location, reported date, and resolved date.
 
 ## Location Management
 
