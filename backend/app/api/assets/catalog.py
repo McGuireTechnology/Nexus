@@ -9,6 +9,7 @@ from backend.app.domain.assets import (
     AssetManufacturerPublic,
     AssetModelCreate,
     AssetModelPublic,
+    AssetModelUpdate,
     AssetTypeCreate,
     AssetTypePublic,
 )
@@ -105,3 +106,18 @@ def create_asset_model(
     current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
 ):
     return asset_use_cases.create_asset_model(asset_model, current_user=current_user)
+
+
+@router.put("/asset-models/{model_id}", response_model=AssetModelPublic)
+def update_asset_model(
+    model_id: str,
+    asset_model: AssetModelUpdate,
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    return asset_use_cases.update_asset_model(
+        model_id,
+        asset_model,
+        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
+        current_user=current_user,
+    )

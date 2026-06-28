@@ -11,12 +11,13 @@ from backend.app.application.assets.catalog import (
     list_asset_models,
     list_asset_types,
     update_asset_manufacturer,
+    update_asset_model,
 )
 from backend.app.application.assets.circulations import (
     create_asset_circulation,
     list_asset_circulations,
 )
-from backend.app.application.assets.inventory import create_asset, list_assets
+from backend.app.application.assets.inventory import create_asset, list_assets, update_asset
 from backend.app.application.assets.repairs import create_asset_repair, list_asset_repairs
 
 
@@ -37,4 +38,6 @@ __all__ = [
     "list_asset_types",
     "list_assets",
     "update_asset_manufacturer",
+    "update_asset_model",
+    "update_asset",
 ]

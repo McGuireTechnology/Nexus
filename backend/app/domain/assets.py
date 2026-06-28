@@ -36,6 +36,10 @@ class AssetModelCreate(BaseModel):
     end_of_support: date | None = None
 
 
+class AssetModelUpdate(AssetModelCreate):
+    pass
+
+
 class AssetModelPublic(BaseModel):
     id: str
     tenant_id: str
@@ -52,6 +56,10 @@ class AssetCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     serial_number: str | None = Field(default=None, max_length=120)
     quantity: int = Field(default=1, ge=1)
+
+
+class AssetUpdate(AssetCreate):
+    pass
 
 
 class AssetPublic(BaseModel):
@@ -153,7 +161,9 @@ __all__ = [
     "AssetManufacturerPublic",
     "AssetModelCreate",
     "AssetModelPublic",
+    "AssetModelUpdate",
     "AssetPublic",
+    "AssetUpdate",
     "AssetRepairCreate",
     "AssetRepairPriority",
     "AssetRepairPublic",

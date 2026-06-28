@@ -77,3 +77,12 @@ Tenant consistency and docs expansion. Ensured school-domain create flows honor 
 ![Created](https://img.shields.io/badge/Created-2026--06--27-4b5563)
 
 Frontend information architecture. Added switchable sidebar/top-bar navigation, tenant and user menu placement, card-first master views, inline detail panes, and related-object shortcuts that move focus to the linked object type master view.
+
+### Object editor sheets and frontend clean architecture
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--28-4b5563)
+
+Frontend object workflow consolidation. Added sheet-based object editing for assets and asset models, generalized split master/detail object views across modules, introduced URL-focused object selection routes, and split frontend helpers into shared, infrastructure, application, feature, and component layers.

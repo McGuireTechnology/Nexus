@@ -13,6 +13,7 @@ from backend.app.domain.assets import (
     AssetManufacturerPublic,
     AssetModelCreate,
     AssetModelPublic,
+    AssetModelUpdate,
     AssetTypeCreate,
     AssetTypePublic,
 )
@@ -347,3 +348,93 @@ def create_asset_model(
 
         assert created_asset_model_row is not None
         return asset_model_from_row(created_asset_model_row)
+
+
+def update_asset_model(
+    model_id: str,
+    asset_model: AssetModelUpdate,
+    *,
+    tenant_filter: str | None,
+    current_user: UserPublic,
+) -> AssetModelPublic:
+    with get_session() as session:
+        tenant_id = resolve_tenant_write_id_for_filter(
+            session,
+            requested_scope=tenant_filter,
+            current_user=current_user,
+        )
+        ensure_tenant_admin_access(session, current_user=current_user, tenant_id=tenant_id)
+
+        existing_asset_model_row = fetch_one(
+            session,
+            """
+            SELECT id, tenant_id
+            FROM asset_models
+            WHERE id = %s
+            """,
+            (model_id,),
+        )
+        if not existing_asset_model_row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Asset model not found.",
+            )
+        if str(existing_asset_model_row["tenant_id"]) != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Selected tenant filter does not match this asset model.",
+            )
+
+        ensure_tenant_record_exists(
+            session,
+            table="asset_types",
+            record_id=asset_model.asset_type_id,
+            tenant_id=tenant_id,
+            missing_message="Asset type does not exist.",
+            include_root_shared=True,
+        )
+        ensure_tenant_record_exists(
+            session,
+            table="asset_manufacturers",
+            record_id=asset_model.manufacturer_id,
+            tenant_id=tenant_id,
+            missing_message="Asset manufacturer does not exist.",
+            include_root_shared=True,
+        )
+
+        updated_asset_model_row = None
+        try:
+            updated_asset_model_row = fetch_one(
+                session,
+                """
+                UPDATE asset_models
+                SET
+                    asset_type_id = %s,
+                    manufacturer_id = %s,
+                    name = %s,
+                    tracking_type = %s,
+                    end_of_support = %s
+                WHERE id = %s AND tenant_id = %s
+                RETURNING id, tenant_id, name, tracking_type, asset_type_id, manufacturer_id, end_of_support, created_at
+                """,
+                (
+                    asset_model.asset_type_id,
+                    asset_model.manufacturer_id,
+                    asset_model.name.strip(),
+                    asset_model.tracking_type,
+                    asset_model.end_of_support,
+                    model_id,
+                    tenant_id,
+                ),
+            )
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise_integrity_http_error(
+                exc,
+                unique_message="An asset model with that name already exists.",
+                foreign_key_message="Asset type or asset manufacturer does not exist.",
+            )
+
+        assert updated_asset_model_row is not None
+        return asset_model_from_row(updated_asset_model_row)

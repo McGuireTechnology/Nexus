@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { Sonner } from '@/components/ui/sonner'
 import {
@@ -17,7 +17,6 @@ import {
   CalendarDays,
   CalendarRange,
   ChevronRight,
-  ExternalLink,
   PanelLeftClose,
   PanelLeftOpen,
   PanelTop,
@@ -30,6 +29,19 @@ import {
   Wrench,
 } from '@lucide/vue'
 import AuthPanel from '@/components/AuthPanel.vue'
+import ObjectCollectionView from '@/components/ObjectCollectionView.vue'
+import { useSplitPanel } from '@/application/useSplitPanel'
+import { APP_VERSION, DOCS_URL, IS_LOCAL_DEV, createHttpClient } from '@/infrastructure/http'
+import { buildObjectCollectionViews } from '@/features/objectCollections/viewConfigs'
+import { formatDate, formatFieldName } from '@/shared/formatters'
+import {
+  assetModelsRouteParts as parseAssetModelsRouteParts,
+  assetsRouteParts as parseAssetsRouteParts,
+  isAssetModelsPath,
+  isAssetsPath,
+  isOptionalObjectPath,
+  optionalObjectRouteParts as parseOptionalObjectRouteParts,
+} from '@/shared/routes'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -50,11 +62,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://api.localhost'
-const DOCS_URL = import.meta.env.VITE_DOCS_URL || 'http://127.0.0.1:5173/'
-const APP_VERSION = __APP_VERSION__
-const IS_LOCAL_DEV = import.meta.env.DEV
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 
 const authMode = ref('signin')
 const token = ref('')
@@ -89,13 +104,36 @@ const hasCheckedSession = ref(false)
 const menuFilter = ref('')
 const menuLayout = ref(window.localStorage.getItem('nexus-menu-layout') === 'topbar' ? 'topbar' : 'sidebar')
 const isSidebarCollapsed = ref(false)
+const openMenuGroupId = ref('')
 const isMobileViewport = ref(window.matchMedia('(max-width: 720px)').matches)
 const hasFinePointer = ref(window.matchMedia('(hover: hover) and (pointer: fine)').matches)
 const isCompactViewport = ref(window.matchMedia('(max-width: 1080px)').matches)
 const isAddSheetOpen = ref(false)
 const isAddSheetPinned = ref(false)
-const selectedManufacturer = ref(null)
+const isEditSheetOpen = ref(false)
+const isAssetEditSheetOpen = ref(false)
 const focusedAssetModel = ref(null)
+const focusedAsset = ref(null)
+const assetModelSplitPanel = useSplitPanel({
+  isEnabled: () => Boolean(focusedAssetModel.value),
+  isMobile: () => isMobileViewport.value,
+})
+const assetSplitPanel = useSplitPanel({
+  isEnabled: () => Boolean(focusedAsset.value),
+  isMobile: () => isMobileViewport.value,
+})
+const objectSplitPanel = useSplitPanel({
+  isMobile: () => isMobileViewport.value,
+})
+const assetModelDetailSplitStyle = assetModelSplitPanel.style
+const assetDetailSplitStyle = assetSplitPanel.style
+const objectDetailSplitStyle = objectSplitPanel.style
+const isDraggingAssetModelSplit = assetModelSplitPanel.isDragging
+const isDraggingAssetSplit = assetSplitPanel.isDragging
+const isDraggingObjectSplit = objectSplitPanel.isDragging
+const startAssetModelSplitDrag = assetModelSplitPanel.startDrag
+const startAssetSplitDrag = assetSplitPanel.startDrag
+const startObjectSplitDrag = objectSplitPanel.startDrag
 
 const signInForm = reactive({
   identifier: '',
@@ -119,6 +157,14 @@ const assetForm = reactive({
   quantity: 1,
 })
 
+const assetEditForm = reactive({
+  id: '',
+  modelId: '',
+  name: '',
+  serialNumber: '',
+  quantity: 1,
+})
+
 const assetModelForm = reactive({
   name: '',
   trackingType: 'serialized',
@@ -127,12 +173,16 @@ const assetModelForm = reactive({
   endOfSupport: '',
 })
 
-const assetManufacturerForm = reactive({
+const assetModelEditForm = reactive({
+  id: '',
   name: '',
+  trackingType: 'serialized',
+  assetTypeId: '',
+  manufacturerId: '',
+  endOfSupport: '',
 })
 
-const assetManufacturerEditForm = reactive({
-  id: '',
+const assetManufacturerForm = reactive({
   name: '',
 })
 
@@ -235,27 +285,41 @@ const normalizedMenuFilter = computed(() => menuFilter.value.trim().toLowerCase(
 const sidebarLabelsHidden = computed(() => isMobileViewport.value || isSidebarCollapsed.value)
 const isSignInPage = computed(() => currentPath.value === '/signin')
 const isDashboard = computed(() => currentPath.value === '/dashboard')
-const isTenantsPage = computed(() => currentPath.value === '/tenants')
-const isAssetManufacturersPage = computed(() => currentPath.value === '/asset-manufacturers')
-const isAssetTypesPage = computed(() => currentPath.value === '/asset-types')
-const isUsersPage = computed(() => currentPath.value === '/users')
-const isUserGroupsPage = computed(() => currentPath.value === '/user-groups')
-const isUserGroupMembershipsPage = computed(() => currentPath.value === '/user-group-memberships')
-const isAssetsPage = computed(() => currentPath.value === '/assets')
-const isAssetModelsPage = computed(() => currentPath.value === '/asset-models')
-const isAssetAssignmentsPage = computed(() => currentPath.value === '/asset-assignments')
-const isAssetCirculationsPage = computed(() => currentPath.value === '/asset-circulations')
-const isAssetRepairsPage = computed(() => currentPath.value === '/asset-repairs')
-const isPersonsPage = computed(() => currentPath.value === '/persons')
-const isIdentitiesPage = computed(() => currentPath.value === '/identities')
-const isSchoolsPage = computed(() => currentPath.value === '/schools')
-const isSchoolYearsPage = computed(() => currentPath.value === '/school-years')
-const isSchoolCalendarsPage = computed(() => currentPath.value === '/school-calendars')
-const isSchoolEnrollmentsPage = computed(() => currentPath.value === '/school-enrollments')
-const isSchoolEmploymentsPage = computed(() => currentPath.value === '/school-employments')
-const isSchoolEmploymentAssignmentsPage = computed(() => currentPath.value === '/school-employment-assignments')
-const isLocationsPage = computed(() => currentPath.value === '/locations')
-const isLocationTypesPage = computed(() => currentPath.value === '/location-types')
+function optionalObjectRouteParts(basePath, path = currentPath.value) {
+  return parseOptionalObjectRouteParts(basePath, path)
+}
+
+const isTenantsPage = computed(() => isOptionalObjectPath('/tenants', currentPath.value))
+const isAssetManufacturersPage = computed(() => isOptionalObjectPath('/asset-manufacturers', currentPath.value))
+const isAssetTypesPage = computed(() => isOptionalObjectPath('/asset-types', currentPath.value))
+const isUsersPage = computed(() => isOptionalObjectPath('/users', currentPath.value))
+const isUserGroupsPage = computed(() => isOptionalObjectPath('/user-groups', currentPath.value))
+const isUserGroupMembershipsPage = computed(() => isOptionalObjectPath('/user-group-memberships', currentPath.value))
+function assetsRouteParts(path = currentPath.value) {
+  return parseAssetsRouteParts(path)
+}
+
+const assetsRoute = computed(() => assetsRouteParts())
+const isAssetsPage = computed(() => assetsRoute.value.matches)
+function assetModelsRouteParts(path = currentPath.value) {
+  return parseAssetModelsRouteParts(path)
+}
+
+const assetModelsRoute = computed(() => assetModelsRouteParts())
+const isAssetModelsPage = computed(() => assetModelsRoute.value.matches)
+const isAssetAssignmentsPage = computed(() => isOptionalObjectPath('/asset-assignments', currentPath.value))
+const isAssetCirculationsPage = computed(() => isOptionalObjectPath('/asset-circulations', currentPath.value))
+const isAssetRepairsPage = computed(() => isOptionalObjectPath('/asset-repairs', currentPath.value))
+const isPersonsPage = computed(() => isOptionalObjectPath('/persons', currentPath.value))
+const isIdentitiesPage = computed(() => isOptionalObjectPath('/identities', currentPath.value))
+const isSchoolsPage = computed(() => isOptionalObjectPath('/schools', currentPath.value))
+const isSchoolYearsPage = computed(() => isOptionalObjectPath('/school-years', currentPath.value))
+const isSchoolCalendarsPage = computed(() => isOptionalObjectPath('/school-calendars', currentPath.value))
+const isSchoolEnrollmentsPage = computed(() => isOptionalObjectPath('/school-enrollments', currentPath.value))
+const isSchoolEmploymentsPage = computed(() => isOptionalObjectPath('/school-employments', currentPath.value))
+const isSchoolEmploymentAssignmentsPage = computed(() => isOptionalObjectPath('/school-employment-assignments', currentPath.value))
+const isLocationsPage = computed(() => isOptionalObjectPath('/locations', currentPath.value))
+const isLocationTypesPage = computed(() => isOptionalObjectPath('/location-types', currentPath.value))
 const selectedAssetModel = computed(() =>
   assetModels.value.find((assetModel) => assetModel.id === assetForm.modelId),
 )
@@ -594,11 +658,13 @@ function menuAriaLabel(label) {
 
 function runGroupedMenuItem(item) {
   if (item.action === 'docs') {
+    openMenuGroupId.value = ''
     openDocs()
     return
   }
 
   if (item.path) {
+    openMenuGroupId.value = ''
     pushPath(item.path)
   }
 }
@@ -609,11 +675,7 @@ function runTopLevelGroup(group) {
     return
   }
 
-  const actionableItems = group.items.filter((item) => item.type === 'item')
-
-  if (actionableItems.length === 1) {
-    runGroupedMenuItem(actionableItems[0])
-  }
+  openMenuGroupId.value = openMenuGroupId.value === group.id ? '' : group.id
 }
 
 function toggleSidebar() {
@@ -622,6 +684,7 @@ function toggleSidebar() {
   }
 
   isSidebarCollapsed.value = !isSidebarCollapsed.value
+  openMenuGroupId.value = ''
 }
 
 function setMenuLayout(nextLayout) {
@@ -644,6 +707,34 @@ function openAddSheet() {
 function closeAddSheet() {
   isAddSheetOpen.value = false
   isAddSheetPinned.value = false
+}
+
+function closeEditSheet() {
+  isEditSheetOpen.value = false
+  assetModelEditForm.id = ''
+  assetModelEditForm.name = ''
+  assetModelEditForm.trackingType = 'serialized'
+  assetModelEditForm.assetTypeId = ''
+  assetModelEditForm.manufacturerId = ''
+  assetModelEditForm.endOfSupport = ''
+}
+
+function closeAssetEditSheet() {
+  isAssetEditSheetOpen.value = false
+  assetEditForm.id = ''
+  assetEditForm.modelId = ''
+  assetEditForm.name = ''
+  assetEditForm.serialNumber = ''
+  assetEditForm.quantity = 1
+}
+
+function handleEditSheetOpenChange(open) {
+  if (open) {
+    isEditSheetOpen.value = true
+    return
+  }
+
+  closeEditSheet()
 }
 
 function requestCloseAddSheet() {
@@ -678,8 +769,8 @@ function syncViewport() {
 
 function handleWindowKeydown(event) {
   if (event.key === 'Escape') {
-    if (selectedManufacturer.value) {
-      closeManufacturerDetail()
+    if (isEditSheetOpen.value) {
+      closeEditSheet()
     } else if (focusedAssetModel.value) {
       closeAssetModelDetail()
     } else if (isAddSheetOpen.value) {
@@ -691,30 +782,48 @@ function handleWindowKeydown(event) {
 function replacePath(path) {
   window.history.replaceState({}, '', path)
   currentPath.value = path
+  openMenuGroupId.value = ''
   closeAddSheet()
-  closeManufacturerDetail()
-  if (path !== '/asset-models') {
-    closeAssetModelDetail()
+  closeEditSheet()
+  closeAssetEditSheet()
+  if (!isAssetModelsPath(path)) {
+    clearAssetModelFocus()
   }
+  if (!isAssetsPath(path)) {
+    clearAssetFocus()
+  }
+  syncObjectFocusFromPath()
 }
 
 function pushPath(path) {
   window.history.pushState({}, '', path)
   currentPath.value = path
+  openMenuGroupId.value = ''
   closeAddSheet()
-  closeManufacturerDetail()
-  if (path !== '/asset-models') {
-    closeAssetModelDetail()
+  closeEditSheet()
+  closeAssetEditSheet()
+  if (!isAssetModelsPath(path)) {
+    clearAssetModelFocus()
   }
+  if (!isAssetsPath(path)) {
+    clearAssetFocus()
+  }
+  syncObjectFocusFromPath()
 }
 
 function syncPath() {
   currentPath.value = window.location.pathname
+  openMenuGroupId.value = ''
   closeAddSheet()
-  closeManufacturerDetail()
+  closeEditSheet()
+  closeAssetEditSheet()
   if (!isAssetModelsPage.value) {
-    closeAssetModelDetail()
+    clearAssetModelFocus()
   }
+  if (!isAssetsPage.value) {
+    clearAssetFocus()
+  }
+  syncObjectFocusFromPath()
 }
 
 function redirectToDocs() {
@@ -794,8 +903,6 @@ function clearSessionState() {
   assetTypeForm.name = ''
   assetTypeForm.endOfSupportLabel = ''
   assetManufacturerForm.name = ''
-  assetManufacturerEditForm.id = ''
-  assetManufacturerEditForm.name = ''
   userGroupForm.name = ''
   userGroupMembershipForm.userId = ''
   userGroupMembershipForm.userGroupId = ''
@@ -816,6 +923,10 @@ function handleAuthFailure(detail, { suppressMessage = false } = {}) {
     replacePath('/signin')
   }
 }
+
+const request = createHttpClient({
+  onUnauthorized: handleAuthFailure,
+})
 
 function authHeaders() {
   if (!token.value) {
@@ -871,9 +982,10 @@ function assetManufacturerName(manufacturerId) {
   return assetManufacturers.value.find((manufacturer) => manufacturer.id === manufacturerId)?.name || manufacturerId
 }
 
-const selectedManufacturerModels = computed(() => {
-  if (!selectedManufacturer.value) return []
-  return assetModels.value.filter((model) => model.manufacturer_id === selectedManufacturer.value.id)
+const focusedAssetManufacturer = computed(() => focusedObject(assetManufacturers.value, '/asset-manufacturers'))
+const focusedAssetManufacturerModels = computed(() => {
+  if (!focusedAssetManufacturer.value) return []
+  return assetModels.value.filter((model) => model.manufacturer_id === focusedAssetManufacturer.value.id)
 })
 
 const focusedAssetModelAssets = computed(() => {
@@ -881,26 +993,84 @@ const focusedAssetModelAssets = computed(() => {
   return assets.value.filter((asset) => asset.model_id === focusedAssetModel.value.id)
 })
 
-function closeManufacturerDetail() {
-  selectedManufacturer.value = null
-}
+function syncObjectFocusFromPath() {
+  if (isAssetsPage.value) {
+    const { assetId } = assetsRoute.value
+    focusedAsset.value = assetId ? assets.value.find((asset) => asset.id === assetId) || null : null
+  }
 
-function openManufacturerDetail(manufacturer) {
-  if (assetManufacturerEditForm.id) return
-  selectedManufacturer.value = manufacturer
+  if (!isAssetModelsPage.value) return
+
+  const { modelId } = assetModelsRoute.value
+  if (!modelId) {
+    focusedAssetModel.value = null
+    return
+  }
+
+  const model = assetModels.value.find((assetModel) => assetModel.id === modelId)
+  if (!model) {
+    focusedAssetModel.value = null
+    return
+  }
+
+  focusedAssetModel.value = model
 }
 
 function openAssetModelDetail(model) {
-  focusedAssetModel.value = model
-}
-
-function closeAssetModelDetail() {
-  focusedAssetModel.value = null
+  pushPath(`/asset-models/${model.id}`)
 }
 
 function navigateToAssetModel(model) {
+  pushPath(`/asset-models/${model.id}`)
+}
+
+function clearAssetModelFocus() {
+  focusedAssetModel.value = null
+}
+
+function closeAssetModelDetail() {
   pushPath('/asset-models')
-  focusedAssetModel.value = model
+}
+
+function openAssetModelRelatedAssetDetail(asset) {
+  pushPath(`/assets/${asset.id}`)
+}
+
+function openAssetDetail(asset) {
+  pushPath(`/assets/${asset.id}`)
+}
+
+function clearAssetFocus() {
+  focusedAsset.value = null
+}
+
+function closeAssetDetail() {
+  pushPath('/assets')
+}
+
+function focusedObject(records, basePath) {
+  const { objectId } = optionalObjectRouteParts(basePath)
+  if (!objectId) return null
+
+  return records.find((record) => record.id === objectId) || null
+}
+
+function openObjectDetail(basePath, record) {
+  if (!record?.id) return
+
+  pushPath(`${basePath}/${record.id}`)
+}
+
+function closeObjectDetail(basePath) {
+  pushPath(basePath)
+}
+
+function canManageAsset(asset) {
+  if (!currentUser.value || selectedTenantFilter.value === 'all') {
+    return false
+  }
+
+  return asset.tenant_id === activeWriteTenantId()
 }
 
 function activeWriteTenantId() {
@@ -920,6 +1090,14 @@ function canManageAssetManufacturer(manufacturer) {
   return manufacturer.tenant_id === activeWriteTenantId()
 }
 
+function canManageAssetModel(assetModel) {
+  if (!currentUser.value || selectedTenantFilter.value === 'all') {
+    return false
+  }
+
+  return assetModel.tenant_id === activeWriteTenantId()
+}
+
 function assetTypeName(assetTypeId) {
   return assetTypes.value.find((assetType) => assetType.id === assetTypeId)?.name || assetTypeId
 }
@@ -928,22 +1106,19 @@ function assetTypeEndOfSupportLabel(assetTypeId) {
   return assetTypes.value.find((assetType) => assetType.id === assetTypeId)?.end_of_support_label || ''
 }
 
-function assetModelEndOfSupportDisplay(assetModel) {
-  const label = assetTypeEndOfSupportLabel(assetModel.asset_type_id)
-  const date = assetModel.end_of_support || ''
+function assetModelEndOfSupportLabel(assetModel) {
+  return assetTypeEndOfSupportLabel(assetModel.asset_type_id) || 'End of support'
+}
 
-  if (!date) {
-    return label
-  }
-
-  return label ? `${date} ${label}` : date
+function assetModelEndOfSupportValue(assetModel) {
+  return assetModel.end_of_support || '-'
 }
 
 function assetCardEndOfSupportLabel(modelId) {
   const assetModel = assetModelById(modelId)
-  if (!assetModel) return 'EOS'
+  if (!assetModel) return 'End of support'
 
-  return assetTypeEndOfSupportLabel(assetModel.asset_type_id) || 'EOS'
+  return assetTypeEndOfSupportLabel(assetModel.asset_type_id) || 'End of support'
 }
 
 function assetCardEndOfSupportValue(modelId) {
@@ -951,6 +1126,10 @@ function assetCardEndOfSupportValue(modelId) {
   if (!assetModel) return 'Not set'
 
   return assetModel.end_of_support || 'Not set'
+}
+
+function selectedAssetEditModelIsCountable() {
+  return assetModelById(assetEditForm.modelId)?.tracking_type === 'countable'
 }
 
 function assetName(assetId) {
@@ -990,57 +1169,6 @@ function locationTypeName(typeId) {
 
 function locationName(locationId) {
   return locations.value.find((location) => location.id === locationId)?.name || locationId
-}
-
-function formatFieldName(value) {
-  return String(value)
-    .replace(/_/g, ' ')
-    .replace(/^\w/, (letter) => letter.toUpperCase())
-}
-
-function formatErrorDetail(detail) {
-  if (!Array.isArray(detail)) {
-    return detail
-  }
-
-  return detail
-    .map((item) => {
-      const field = Array.isArray(item.loc) ? item.loc.at(-1) : null
-      return field ? `${formatFieldName(field)}: ${item.msg}` : item.msg
-    })
-    .join(' ')
-}
-
-async function readResponse(response) {
-  const contentType = response.headers.get('content-type') || ''
-
-  if (contentType.includes('application/json')) {
-    return response.json()
-  }
-
-  return { detail: await response.text() }
-}
-
-async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    credentials: 'include',
-    ...options,
-  })
-  const data = await readResponse(response)
-
-  if (!response.ok) {
-    const detail = formatErrorDetail(data.detail)
-
-    if (response.status === 401 && path !== '/auth/token' && path !== '/auth/signup') {
-      handleAuthFailure(detail, {
-        suppressMessage: path === '/auth/me' && detail === 'Not authenticated.',
-      })
-    }
-
-    throw new Error(detail || 'Request failed')
-  }
-
-  return data
 }
 
 function storeSession(data) {
@@ -1245,6 +1373,8 @@ async function loadAssets() {
   if (!assetRepairForm.assetId && assets.value.length > 0) {
     assetRepairForm.assetId = assets.value[0].id
   }
+
+  syncObjectFocusFromPath()
 }
 
 async function loadAssetModels() {
@@ -1265,6 +1395,8 @@ async function loadAssetModels() {
   if (!assetModelForm.manufacturerId && assetManufacturers.value.length > 0) {
     assetModelForm.manufacturerId = assetManufacturers.value[0].id
   }
+
+  syncObjectFocusFromPath()
 }
 
 async function loadPersons() {
@@ -1585,6 +1717,53 @@ async function createAsset() {
   }
 }
 
+function startEditingAsset(asset) {
+  if (!canManageAsset(asset)) {
+    setMessage('You can only edit assets owned by your tenant.')
+    return
+  }
+
+  assetEditForm.id = asset.id
+  assetEditForm.modelId = asset.model_id
+  assetEditForm.name = asset.name
+  assetEditForm.serialNumber = asset.serial_number || ''
+  assetEditForm.quantity = asset.quantity
+  isAssetEditSheetOpen.value = true
+}
+
+async function updateAsset() {
+  if (!assetEditForm.id) return
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const updatedAsset = await request(`/assets/${assetEditForm.id}`, {
+      method: 'PUT',
+      headers: {
+        ...scopedAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model_id: assetEditForm.modelId,
+        name: assetEditForm.name,
+        serial_number: selectedAssetEditModelIsCountable() ? null : assetEditForm.serialNumber,
+        quantity: selectedAssetEditModelIsCountable() ? Number(assetEditForm.quantity) : 1,
+      }),
+    })
+
+    await loadAssets()
+    if (focusedAsset.value?.id === updatedAsset.id) {
+      focusedAsset.value = assets.value.find((asset) => asset.id === updatedAsset.id) || updatedAsset
+    }
+    closeAssetEditSheet()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 async function createAssetModel() {
   isLoading.value = true
   setMessage('')
@@ -1610,6 +1789,55 @@ async function createAssetModel() {
     assetModelForm.endOfSupport = ''
     await loadAssetModels()
     assetForm.modelId = createdAssetModel.id
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+function startEditingAssetModel(assetModel) {
+  if (!canManageAssetModel(assetModel)) {
+    setMessage('You can only edit asset models owned by your tenant.')
+    return
+  }
+
+  assetModelEditForm.id = assetModel.id
+  assetModelEditForm.name = assetModel.name
+  assetModelEditForm.trackingType = assetModel.tracking_type
+  assetModelEditForm.assetTypeId = assetModel.asset_type_id
+  assetModelEditForm.manufacturerId = assetModel.manufacturer_id
+  assetModelEditForm.endOfSupport = assetModel.end_of_support || ''
+  isEditSheetOpen.value = true
+}
+
+async function updateAssetModel() {
+  if (!assetModelEditForm.id) return
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const updatedAssetModel = await request(`/asset-models/${assetModelEditForm.id}`, {
+      method: 'PUT',
+      headers: {
+        ...scopedAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: assetModelEditForm.name,
+        tracking_type: assetModelEditForm.trackingType,
+        asset_type_id: assetModelEditForm.assetTypeId,
+        manufacturer_id: assetModelEditForm.manufacturerId,
+        end_of_support: assetModelEditForm.endOfSupport || null,
+      }),
+    })
+
+    await loadAssetModels()
+    if (focusedAssetModel.value?.id === updatedAssetModel.id) {
+      focusedAssetModel.value = assetModels.value.find((assetModel) => assetModel.id === updatedAssetModel.id) || updatedAssetModel
+    }
+    closeEditSheet()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1643,46 +1871,6 @@ async function createAssetManufacturer() {
   }
 }
 
-function startEditingAssetManufacturer(manufacturer) {
-  if (!canManageAssetManufacturer(manufacturer)) {
-    setMessage('You can only edit manufacturers owned by your tenant.')
-    return
-  }
-
-  assetManufacturerEditForm.id = manufacturer.id
-  assetManufacturerEditForm.name = manufacturer.name
-}
-
-function cancelEditingAssetManufacturer() {
-  assetManufacturerEditForm.id = ''
-  assetManufacturerEditForm.name = ''
-}
-
-async function updateAssetManufacturer(manufacturerId) {
-  isLoading.value = true
-  setMessage('')
-
-  try {
-    await request(`/asset-manufacturers/${manufacturerId}`, {
-      method: 'PUT',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: assetManufacturerEditForm.name,
-      }),
-    })
-
-    await loadAssetManufacturers()
-    cancelEditingAssetManufacturer()
-  } catch (error) {
-    setMessage(error.message)
-  } finally {
-    isLoading.value = false
-  }
-}
-
 async function deleteAssetManufacturer(manufacturerId) {
   const manufacturer = assetManufacturers.value.find((item) => item.id === manufacturerId)
   if (!manufacturer || !canManageAssetManufacturer(manufacturer)) {
@@ -1703,10 +1891,6 @@ async function deleteAssetManufacturer(manufacturerId) {
       method: 'DELETE',
       headers: scopedAuthHeaders(),
     })
-
-    if (assetManufacturerEditForm.id === manufacturerId) {
-      cancelEditingAssetManufacturer()
-    }
 
     await loadAssetManufacturers()
   } catch (error) {
@@ -2179,12 +2363,65 @@ async function createLocation() {
   }
 }
 
-function formatDate(value) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value))
-}
+const objectCollectionViews = computed(() => buildObjectCollectionViews({
+  records: {
+    assetTypes: assetTypes.value,
+    assetManufacturers: assetManufacturers.value,
+    assetAssignments: assetAssignments.value,
+    assetCirculations: assetCirculations.value,
+    assetRepairs: assetRepairs.value,
+    locations: locations.value,
+    locationTypes: locationTypes.value,
+    persons: persons.value,
+    identities: identities.value,
+    schools: schools.value,
+    schoolYears: schoolYears.value,
+    schoolCalendars: schoolCalendars.value,
+    schoolEnrollments: schoolEnrollments.value,
+    schoolEmployments: schoolEmployments.value,
+    schoolEmploymentAssignments: schoolEmploymentAssignments.value,
+    tenants: tenants.value,
+    users: users.value,
+    userGroups: userGroups.value,
+    userGroupMemberships: userGroupMemberships.value,
+  },
+  names: {
+    assetName,
+    locationName,
+    personName,
+    locationTypeName,
+    schoolName,
+    schoolYearName,
+    schoolCalendarName,
+    userName,
+    userGroupName,
+  },
+  canManageAssetManufacturer,
+}))
+
+const assetTypesView = computed(() => objectCollectionViews.value.assetTypesView)
+const assetManufacturersView = computed(() => objectCollectionViews.value.assetManufacturersView)
+const assetAssignmentsView = computed(() => objectCollectionViews.value.assetAssignmentsView)
+const assetCirculationsView = computed(() => objectCollectionViews.value.assetCirculationsView)
+const assetRepairsView = computed(() => objectCollectionViews.value.assetRepairsView)
+const locationsView = computed(() => objectCollectionViews.value.locationsView)
+const locationTypesView = computed(() => objectCollectionViews.value.locationTypesView)
+const personsView = computed(() => objectCollectionViews.value.personsView)
+const identitiesView = computed(() => objectCollectionViews.value.identitiesView)
+const schoolsView = computed(() => objectCollectionViews.value.schoolsView)
+const schoolYearsView = computed(() => objectCollectionViews.value.schoolYearsView)
+const schoolCalendarsView = computed(() => objectCollectionViews.value.schoolCalendarsView)
+const schoolEnrollmentsView = computed(() => objectCollectionViews.value.schoolEnrollmentsView)
+const schoolEmploymentsView = computed(() => objectCollectionViews.value.schoolEmploymentsView)
+const schoolEmploymentAssignmentsView = computed(() => objectCollectionViews.value.schoolEmploymentAssignmentsView)
+const tenantsView = computed(() => objectCollectionViews.value.tenantsView)
+const usersView = computed(() => objectCollectionViews.value.usersView)
+const userGroupsView = computed(() => objectCollectionViews.value.userGroupsView)
+const userGroupMembershipsView = computed(() => objectCollectionViews.value.userGroupMembershipsView)
+
+watch([currentPath, assetModels, assets], () => {
+  syncObjectFocusFromPath()
+})
 
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
@@ -2231,7 +2468,10 @@ onUnmounted(() => {
     <section
       v-else-if="protectedRouteActive"
       class="app-frame"
-      :class="{ 'app-frame--top-menu': isTopMenuLayout }"
+      :class="{
+        'app-frame--top-menu': isTopMenuLayout,
+        'app-frame--sidebar-collapsed': isSidebarCollapsed && !isTopMenuLayout && !isMobileViewport,
+      }"
     >
       <aside
         v-if="isAuthenticated && !isTopMenuLayout"
@@ -2263,13 +2503,19 @@ onUnmounted(() => {
         >
           <div class="menu-nav-scroll">
             <template v-if="showDesktopGroupedMenu">
-              <div v-for="group in groupedMenu" :key="group.id" class="menu-item-group">
+              <div
+                v-for="group in groupedMenu"
+                :key="group.id"
+                class="menu-item-group"
+                :class="{ 'menu-item-group--open': openMenuGroupId === group.id }"
+              >
                 <button
                   class="menu-item menu-item--top-level"
                   :class="{ active: group.active }"
                   type="button"
                   :aria-label="menuAriaLabel(group.label)"
                   :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
+                  :aria-expanded="group.items.length > 0 ? openMenuGroupId === group.id : undefined"
                   @click="runTopLevelGroup(group)"
                 >
                   <component :is="group.icon" class="menu-icon" />
@@ -2295,7 +2541,7 @@ onUnmounted(() => {
                       :class="{ active: item.active }"
                       type="button"
                       :aria-label="menuAriaLabel(item.label)"
-                      @click="runGroupedMenuItem(item)"
+                      @click.stop.prevent="runGroupedMenuItem(item)"
                     >
                       <component :is="item.icon" class="menu-icon" />
                       <span>{{ item.label }}</span>
@@ -2313,7 +2559,7 @@ onUnmounted(() => {
                 :class="{ active: item.active }"
                 type="button"
                 :aria-label="menuAriaLabel(item.label)"
-                @click="runGroupedMenuItem(item)"
+                @click.stop.prevent="runGroupedMenuItem(item)"
               >
                 <component :is="item.icon" class="menu-icon" />
                 <span>{{ item.label }}</span>
@@ -2448,12 +2694,18 @@ onUnmounted(() => {
         </div>
 
         <nav class="top-menu-nav" aria-label="Primary navigation">
-          <div v-for="group in groupedMenu" :key="group.id" class="menu-item-group top-menu-group">
+          <div
+            v-for="group in groupedMenu"
+            :key="group.id"
+            class="menu-item-group top-menu-group"
+            :class="{ 'menu-item-group--open': openMenuGroupId === group.id }"
+          >
             <button
               class="menu-item menu-item--top-level top-menu-item"
               :class="{ active: group.active }"
               type="button"
               :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
+              :aria-expanded="group.items.length > 0 ? openMenuGroupId === group.id : undefined"
               @click="runTopLevelGroup(group)"
             >
               <component :is="group.icon" class="menu-icon" />
@@ -2473,7 +2725,7 @@ onUnmounted(() => {
                   class="menu-item menu-item--submenu"
                   :class="{ active: item.active }"
                   type="button"
-                  @click="runGroupedMenuItem(item)"
+                  @click.stop.prevent="runGroupedMenuItem(item)"
                 >
                   <component :is="item.icon" class="menu-icon" />
                   <span>{{ item.label }}</span>
@@ -2573,6 +2825,154 @@ onUnmounted(() => {
           <PanelLeftOpen v-else class="add-sheet-pin-icon" />
         </button>
       </div>
+
+      <Sheet :open="isEditSheetOpen" @update:open="handleEditSheetOpenChange">
+        <SheetContent class="object-editor-sheet sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Edit asset model</SheetTitle>
+            <SheetDescription>{{ assetModelEditForm.name || 'Update this model record.' }}</SheetDescription>
+          </SheetHeader>
+
+          <form class="object-editor-form" @submit.prevent="updateAssetModel">
+            <Label>
+              Asset type
+              <select
+                v-model="assetModelEditForm.assetTypeId"
+                class="select-control"
+                required
+                :disabled="assetTypes.length === 0"
+              >
+                <option value="" disabled>Select an asset type</option>
+                <option v-for="assetType in assetTypes" :key="assetType.id" :value="assetType.id">
+                  {{ assetType.name }}
+                </option>
+              </select>
+            </Label>
+
+            <Label>
+              Manufacturer
+              <select
+                v-model="assetModelEditForm.manufacturerId"
+                class="select-control"
+                required
+                :disabled="assetManufacturers.length === 0"
+              >
+                <option value="" disabled>Select a manufacturer</option>
+                <option
+                  v-for="manufacturer in assetManufacturers"
+                  :key="manufacturer.id"
+                  :value="manufacturer.id"
+                >
+                  {{ manufacturer.name }}
+                </option>
+              </select>
+            </Label>
+
+            <Label>
+              Name
+              <Input
+                v-model="assetModelEditForm.name"
+                autocomplete="off"
+                maxlength="120"
+                required
+              />
+            </Label>
+
+            <Label>
+              Tracking
+              <select v-model="assetModelEditForm.trackingType" class="select-control" required>
+                <option value="serialized">Serialized</option>
+                <option value="countable">Countable</option>
+              </select>
+            </Label>
+
+            <Label class="flex flex-col gap-2">
+              {{ assetModelEditForm.assetTypeId ? assetTypeEndOfSupportLabel(assetModelEditForm.assetTypeId) || 'End of support' : 'End of support' }}
+              <DatePicker v-model="assetModelEditForm.endOfSupport" placeholder="Pick a date" />
+            </Label>
+
+            <SheetFooter>
+              <Button type="button" variant="outline" :disabled="isLoading" @click="closeEditSheet">
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                :disabled="
+                  isLoading ||
+                  !assetModelEditForm.name.trim() ||
+                  !assetModelEditForm.assetTypeId ||
+                  !assetModelEditForm.manufacturerId
+                "
+              >
+                Save changes
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet :open="isAssetEditSheetOpen" @update:open="(open) => (open ? (isAssetEditSheetOpen = true) : closeAssetEditSheet())">
+        <SheetContent class="object-editor-sheet sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Edit asset</SheetTitle>
+            <SheetDescription>{{ assetEditForm.name || 'Update this asset record.' }}</SheetDescription>
+          </SheetHeader>
+
+          <form class="object-editor-form" @submit.prevent="updateAsset">
+            <Label>
+              Model
+              <select
+                v-model="assetEditForm.modelId"
+                class="select-control"
+                required
+                :disabled="assetModels.length === 0"
+              >
+                <option value="" disabled>Select a model</option>
+                <option v-for="assetModel in assetModels" :key="assetModel.id" :value="assetModel.id">
+                  {{ assetModel.name }} ({{ assetModel.tracking_type }})
+                </option>
+              </select>
+            </Label>
+
+            <Label>
+              Name
+              <Input v-model="assetEditForm.name" autocomplete="off" maxlength="120" required />
+            </Label>
+
+            <Label v-if="!selectedAssetEditModelIsCountable()">
+              Serial number
+              <Input
+                v-model="assetEditForm.serialNumber"
+                autocomplete="off"
+                maxlength="120"
+                required
+              />
+            </Label>
+
+            <Label v-else>
+              Quantity
+              <Input
+                v-model="assetEditForm.quantity"
+                min="1"
+                required
+                type="number"
+              />
+            </Label>
+
+            <SheetFooter>
+              <Button type="button" variant="outline" :disabled="isLoading" @click="closeAssetEditSheet">
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                :disabled="isLoading || !assetEditForm.name.trim() || !assetEditForm.modelId"
+              >
+                Save changes
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
 
       <section
         class="app-content"
@@ -2780,19 +3180,6 @@ onUnmounted(() => {
           </section>
 
           <section v-else-if="isAssetModelsPage" class="workspace workspace--wide">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Models</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
             <section class="management-view" aria-label="Asset models">
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
@@ -2868,127 +3255,180 @@ onUnmounted(() => {
                 </CardContent>
               </Card>
 
-              <div class="master-detail-layout" :class="{ 'master-detail-layout--open': focusedAssetModel }">
-                <Card class="master-panel">
-                  <CardHeader>
-                    <CardTitle>Asset models</CardTitle>
-                    <CardDescription>{{ assetModels.length }} tracked records</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div v-if="assetModels.length === 0" class="record-empty-state">No asset models yet.</div>
-                    <div v-else class="object-cards-grid">
-                      <Card
-                        v-for="assetModel in assetModels"
-                        :key="assetModel.id"
-                        class="object-record-card object-record-card--clickable"
-                        :class="{ 'object-record-card--selected': focusedAssetModel?.id === assetModel.id }"
-                        @click="openAssetModelDetail(assetModel)"
-                      >
-                        <CardHeader class="object-record-card__header">
-                          <h3 class="object-record-card__title">{{ assetModel.name }}</h3>
-                          <p class="object-record-card__meta">{{ assetManufacturerName(assetModel.manufacturer_id) }}</p>
-                        </CardHeader>
-                        <CardContent class="object-record-card__body">
-                          <dl class="object-record-card__details">
-                            <div class="object-record-card__detail">
-                              <dt>Type</dt>
-                              <dd>{{ assetTypeName(assetModel.asset_type_id) }}</dd>
-                            </div>
-                            <div class="object-record-card__detail">
-                              <dt>Tracking</dt>
-                              <dd>{{ formatFieldName(assetModel.tracking_type) }}</dd>
-                            </div>
-                            <div class="object-record-card__detail">
-                              <dt>End of support</dt>
-                              <dd>{{ assetModelEndOfSupportDisplay(assetModel) || '-' }}</dd>
-                            </div>
-                            <div class="object-record-card__detail">
-                              <dt>Tenant ID</dt>
-                              <dd>{{ assetModel.tenant_id }}</dd>
-                            </div>
-                          </dl>
-                        </CardContent>
-                      </Card>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <aside v-if="focusedAssetModel" class="detail-pane" aria-label="Asset model detail">
-                  <div class="detail-pane-header">
+              <div
+                class="master-detail-layout master-detail-layout--unframed"
+                :class="{
+                  'master-detail-layout--open': focusedAssetModel,
+                  'master-detail-layout--resizing': isDraggingAssetModelSplit,
+                }"
+                :style="assetModelDetailSplitStyle"
+              >
+                <section class="master-panel master-panel--unframed" aria-label="Asset model records">
+                  <header class="topbar master-pane-header">
                     <div>
-                      <p class="eyebrow">Asset model</p>
-                      <h2 class="detail-pane-title">{{ focusedAssetModel.name }}</h2>
-                      <p class="detail-pane-meta">{{ formatFieldName(focusedAssetModel.tracking_type) }}</p>
+                      <h1>Asset Models</h1>
+                      <p class="topbar-subtitle">{{ assetModels.length }} tracked record{{ assetModels.length === 1 ? '' : 's' }}</p>
                     </div>
-                    <button class="detail-pane-close" type="button" aria-label="Close detail" @click="closeAssetModelDetail">
-                      ×
-                    </button>
+                    <div class="topbar-actions">
+                      <Button type="button" @click="openAddSheet">
+                        <Plus class="topbar-action-icon" />
+                        Add
+                      </Button>
+                    </div>
+                  </header>
+
+                  <div v-if="assetModels.length === 0" class="record-empty-state">No asset models yet.</div>
+                  <div v-else class="object-cards-grid">
+                    <Card
+                      v-for="assetModel in assetModels"
+                      :key="assetModel.id"
+                      class="object-record-card object-record-card--clickable"
+                      :class="{ 'object-record-card--selected': focusedAssetModel?.id === assetModel.id }"
+                      @click="openAssetModelDetail(assetModel)"
+                    >
+                      <CardHeader class="object-record-card__header">
+                        <div class="object-record-card__title-row">
+                          <h3 class="object-record-card__title">{{ assetModel.name }}</h3>
+                          <button
+                            v-if="canManageAssetModel(assetModel)"
+                            class="object-edit-button"
+                            type="button"
+                            aria-label="Edit asset model"
+                            title="Edit"
+                            @click.stop="startEditingAssetModel(assetModel)"
+                          >
+                            <Pencil class="object-edit-button__icon" />
+                          </button>
+                        </div>
+                        <p class="object-record-card__meta">{{ assetManufacturerName(assetModel.manufacturer_id) }}</p>
+                      </CardHeader>
+                      <CardContent class="object-record-card__body">
+                        <dl class="object-record-card__details">
+                          <div class="object-record-card__detail">
+                            <dt>Type</dt>
+                            <dd>{{ assetTypeName(assetModel.asset_type_id) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Tracking</dt>
+                            <dd>{{ formatFieldName(assetModel.tracking_type) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>{{ assetModelEndOfSupportLabel(assetModel) }}</dt>
+                            <dd>{{ assetModelEndOfSupportValue(assetModel) }}</dd>
+                          </div>
+                          <div class="object-record-card__detail">
+                            <dt>Tenant ID</dt>
+                            <dd>{{ assetModel.tenant_id }}</dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </section>
+
+                <button
+                  v-if="focusedAssetModel"
+                  class="master-detail-resizer"
+                  type="button"
+                  aria-label="Resize asset model detail split"
+                  title="Resize"
+                  @pointerdown="startAssetModelSplitDrag"
+                ></button>
+
+                <aside
+                  v-if="focusedAssetModel"
+                  class="detail-pane detail-pane--unframed"
+                  aria-label="Asset model detail"
+                >
+                  <div class="detail-pane-header">
+                      <div>
+                        <p class="eyebrow">Asset model</p>
+                        <h2 class="detail-pane-title">{{ focusedAssetModel.name }}</h2>
+                        <p class="detail-pane-meta">{{ formatFieldName(focusedAssetModel.tracking_type) }}</p>
+                      </div>
+                      <div class="detail-pane-actions">
+                        <button
+                          v-if="canManageAssetModel(focusedAssetModel)"
+                          class="detail-pane-action"
+                          type="button"
+                          aria-label="Edit asset model"
+                          title="Edit"
+                          @click="startEditingAssetModel(focusedAssetModel)"
+                        >
+                          <Pencil class="detail-pane-action-icon" />
+                        </button>
+                        <button class="detail-pane-close" type="button" aria-label="Close detail" @click="closeAssetModelDetail">
+                          ×
+                        </button>
+                      </div>
                   </div>
 
                   <div class="detail-pane-body">
-                    <dl class="detail-field-list" aria-label="Asset model fields">
-                      <div>
-                        <dt>Type</dt>
-                        <dd>{{ assetTypeName(focusedAssetModel.asset_type_id) }}</dd>
-                      </div>
-                      <div>
-                        <dt>Manufacturer</dt>
-                        <dd>{{ assetManufacturerName(focusedAssetModel.manufacturer_id) }}</dd>
-                      </div>
-                      <div>
-                        <dt>End of support</dt>
-                        <dd>{{ assetModelEndOfSupportDisplay(focusedAssetModel) || '-' }}</dd>
-                      </div>
-                      <div>
-                        <dt>ID</dt>
-                        <dd>{{ focusedAssetModel.id }}</dd>
-                      </div>
-                    </dl>
+                      <dl class="detail-field-list" aria-label="Asset model fields">
+                        <div>
+                          <dt>Type</dt>
+                          <dd>{{ assetTypeName(focusedAssetModel.asset_type_id) }}</dd>
+                        </div>
+                        <div>
+                          <dt>Manufacturer</dt>
+                          <dd>{{ assetManufacturerName(focusedAssetModel.manufacturer_id) }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ assetModelEndOfSupportLabel(focusedAssetModel) }}</dt>
+                          <dd>{{ assetModelEndOfSupportValue(focusedAssetModel) }}</dd>
+                        </div>
+                        <div>
+                          <dt>ID</dt>
+                          <dd>{{ focusedAssetModel.id }}</dd>
+                        </div>
+                      </dl>
 
-                    <section>
-                      <h3 class="detail-pane-section-title">Assets</h3>
-                      <p class="detail-pane-section-count">{{ focusedAssetModelAssets.length }} asset{{ focusedAssetModelAssets.length === 1 ? '' : 's' }}</p>
-                      <div v-if="focusedAssetModelAssets.length === 0" class="record-empty-state">
-                        No assets reference this model.
-                      </div>
-                      <Table v-else>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Serial</TableHead>
-                            <TableHead>Qty</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          <TableRow v-for="asset in focusedAssetModelAssets" :key="asset.id">
-                            <TableCell>{{ asset.name }}</TableCell>
-                            <TableCell>{{ asset.serial_number || '-' }}</TableCell>
-                            <TableCell>{{ asset.quantity }}</TableCell>
-                          </TableRow>
-                        </TableBody>
-                      </Table>
-                    </section>
+                      <section>
+                        <h3 class="detail-pane-section-title">Assets</h3>
+                        <p class="detail-pane-section-count">{{ focusedAssetModelAssets.length }} asset{{ focusedAssetModelAssets.length === 1 ? '' : 's' }}</p>
+                        <div v-if="focusedAssetModelAssets.length === 0" class="record-empty-state">
+                          No assets reference this model.
+                        </div>
+                        <Table v-else>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Name</TableHead>
+                              <TableHead>Serial</TableHead>
+                              <TableHead>Qty</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            <TableRow
+                              v-for="asset in focusedAssetModelAssets"
+                              :key="asset.id"
+                              class="detail-pane-row"
+                              @click="openAssetModelRelatedAssetDetail(asset)"
+                            >
+                              <TableCell>{{ asset.name }}</TableCell>
+                              <TableCell>{{ asset.serial_number || '-' }}</TableCell>
+                              <TableCell>{{ asset.quantity }}</TableCell>
+                            </TableRow>
+                          </TableBody>
+                        </Table>
+                      </section>
                   </div>
                 </aside>
               </div>
             </section>
           </section>
 
-          <section v-else-if="isAssetTypesPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Types</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Asset types">
+          <ObjectCollectionView
+            v-else-if="isAssetTypesPage"
+            v-bind="assetTypesView"
+            :focused-record="focusedObject(assetTypes, '/asset-types')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/asset-types', record)"
+            @close-detail="closeObjectDetail('/asset-types')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add asset type</CardTitle>
@@ -3020,54 +3460,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Asset types</CardTitle>
-                  <CardDescription>{{ assetTypes.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="assetTypes.length === 0" class="record-empty-state">No asset types yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="assetType in assetTypes" :key="assetType.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ assetType.name }}</h3>
-                        <p class="object-record-card__meta">{{ formatDate(assetType.created_at) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>EOS label</dt>
-                            <dd>{{ assetType.end_of_support_label || '-' }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ assetType.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isAssetManufacturersPage" class="workspace workspace--wide">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Manufacturers</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Asset manufacturers">
+          <ObjectCollectionView
+            v-else-if="isAssetManufacturersPage"
+            v-bind="assetManufacturersView"
+            :focused-record="focusedAssetManufacturer"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/asset-manufacturers', record)"
+            @close-detail="closeObjectDetail('/asset-manufacturers')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add asset manufacturer</CardTitle>
@@ -3092,153 +3499,69 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
 
-              <div class="master-detail-layout" :class="{ 'master-detail-layout--open': selectedManufacturer }">
-                <Card class="master-panel">
-                  <CardHeader>
-                    <CardTitle>Asset manufacturers</CardTitle>
-                    <CardDescription>{{ assetManufacturers.length }} tracked records</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div v-if="assetManufacturers.length === 0" class="record-empty-state">No asset manufacturers yet.</div>
-                    <div v-else class="asset-cards-grid master-record-grid">
-                      <Card
-                        v-for="manufacturer in assetManufacturers"
-                        :key="manufacturer.id"
-                        class="manufacturer-record-card"
-                        :class="{
-                          'manufacturer-record-card--shared': !canManageAssetManufacturer(manufacturer),
-                          'manufacturer-record-card--selected': selectedManufacturer?.id === manufacturer.id,
-                          'manufacturer-record-card--clickable': !assetManufacturerEditForm.id,
-                        }"
-                        @click="openManufacturerDetail(manufacturer)"
-                      >
-                        <CardHeader class="manufacturer-record-card__header">
-                          <template v-if="assetManufacturerEditForm.id === manufacturer.id">
-                            <Input
-                              v-model="assetManufacturerEditForm.name"
-                              autocomplete="off"
-                              maxlength="120"
-                              required
-                              @click.stop
-                            />
-                          </template>
-                          <template v-else>
-                            <div class="manufacturer-record-card__title-row">
-                              <h3 class="manufacturer-record-card__name">{{ manufacturer.name }}</h3>
-                              <span v-if="!canManageAssetManufacturer(manufacturer)" class="manufacturer-record-card__badge">Shared</span>
-                            </div>
-                          </template>
-                          <p class="manufacturer-record-card__meta">{{ formatDate(manufacturer.created_at) }}</p>
-                        </CardHeader>
+            <template #record-actions="{ record }">
+              <button
+                v-if="canManageAssetManufacturer(record)"
+                class="object-edit-button"
+                type="button"
+                aria-label="Delete manufacturer"
+                title="Delete"
+                :disabled="isLoading"
+                @click.stop="deleteAssetManufacturer(record.id)"
+              >
+                <Trash2 class="object-edit-button__icon" />
+              </button>
+            </template>
 
-                        <CardFooter v-if="canManageAssetManufacturer(manufacturer)" class="manufacturer-record-card__actions">
-                          <template v-if="assetManufacturerEditForm.id === manufacturer.id">
-                            <Button
-                              type="button"
-                              :disabled="isLoading || !assetManufacturerEditForm.name.trim()"
-                              @click.stop="updateAssetManufacturer(manufacturer.id)"
-                            >
-                              Save
-                            </Button>
-                            <Button type="button" variant="outline" :disabled="isLoading" @click.stop="cancelEditingAssetManufacturer">
-                              Cancel
-                            </Button>
-                          </template>
-                          <template v-else>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              :disabled="isLoading"
-                              @click.stop="startEditingAssetManufacturer(manufacturer)"
-                            >
-                              <Pencil class="manufacturer-record-card__action-icon" />
-                              Edit
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              :disabled="isLoading"
-                              @click.stop="deleteAssetManufacturer(manufacturer.id)"
-                            >
-                              <Trash2 class="manufacturer-record-card__action-icon" />
-                              Delete
-                            </Button>
-                          </template>
-                        </CardFooter>
-                      </Card>
-                    </div>
-                  </CardContent>
-                </Card>
+            <template #detail-actions="{ record }">
+              <button
+                v-if="canManageAssetManufacturer(record)"
+                class="detail-pane-action"
+                type="button"
+                aria-label="Delete manufacturer"
+                title="Delete"
+                :disabled="isLoading"
+                @click="deleteAssetManufacturer(record.id)"
+              >
+                <Trash2 class="detail-pane-action-icon" />
+              </button>
+            </template>
 
-                <aside v-if="selectedManufacturer" class="detail-pane" aria-label="Manufacturer detail">
-                  <div class="detail-pane-header">
-                    <div>
-                      <p class="eyebrow">Asset manufacturer</p>
-                      <h2 class="detail-pane-title">{{ selectedManufacturer.name }}</h2>
-                      <p class="detail-pane-meta">{{ formatDate(selectedManufacturer.created_at) }}</p>
-                    </div>
-                    <button class="detail-pane-close" type="button" aria-label="Close detail" @click="closeManufacturerDetail">
-                      ×
-                    </button>
-                  </div>
+            <template #detail-related>
+              <section>
+                <h3 class="detail-pane-section-title">Asset models</h3>
+                <p class="detail-pane-section-count">{{ focusedAssetManufacturerModels.length }} model{{ focusedAssetManufacturerModels.length === 1 ? '' : 's' }}</p>
+                <div v-if="focusedAssetManufacturerModels.length === 0" class="record-empty-state">
+                  No asset models reference this manufacturer.
+                </div>
+                <Table v-else>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Tracking</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow
+                      v-for="model in focusedAssetManufacturerModels"
+                      :key="model.id"
+                      class="detail-pane-row"
+                      @click="navigateToAssetModel(model)"
+                    >
+                      <TableCell>{{ model.name }}</TableCell>
+                      <TableCell>{{ assetTypeName(model.asset_type_id) }}</TableCell>
+                      <TableCell>{{ formatFieldName(model.tracking_type) }}</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </section>
+            </template>
+          </ObjectCollectionView>
 
-                  <div class="detail-pane-body">
-                    <section>
-                      <h3 class="detail-pane-section-title">Asset models</h3>
-                      <p class="detail-pane-section-count">{{ selectedManufacturerModels.length }} model{{ selectedManufacturerModels.length === 1 ? '' : 's' }}</p>
-                      <div v-if="selectedManufacturerModels.length === 0" class="record-empty-state">
-                        No asset models reference this manufacturer.
-                      </div>
-                      <Table v-else>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Type</TableHead>
-                            <TableHead>Tracking</TableHead>
-                            <TableHead class="shortcut-table-head">Open</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          <TableRow v-for="model in selectedManufacturerModels" :key="model.id">
-                            <TableCell>{{ model.name }}</TableCell>
-                            <TableCell>{{ assetTypeName(model.asset_type_id) }}</TableCell>
-                            <TableCell>{{ formatFieldName(model.tracking_type) }}</TableCell>
-                            <TableCell class="shortcut-table-cell">
-                              <button
-                                class="object-shortcut-button"
-                                type="button"
-                                :aria-label="`Open ${model.name} in asset models`"
-                                :title="`Open ${model.name} in asset models`"
-                                @click="navigateToAssetModel(model)"
-                              >
-                                <ExternalLink class="object-shortcut-icon" />
-                              </button>
-                            </TableCell>
-                          </TableRow>
-                        </TableBody>
-                      </Table>
-                    </section>
-                  </div>
-                </aside>
-              </div>
-            </section>
-          </section>
-
-          <section v-else-if="isAssetsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Assets</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
+          <section v-else-if="isAssetsPage" class="workspace workspace--wide">
             <section class="management-view" aria-label="Assets">
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
@@ -3295,20 +3618,55 @@ onUnmounted(() => {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Assets</CardTitle>
-                  <CardDescription>{{ assets.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
+              <div
+                class="master-detail-layout master-detail-layout--unframed"
+                :class="{
+                  'master-detail-layout--open': focusedAsset,
+                  'master-detail-layout--resizing': isDraggingAssetSplit,
+                }"
+                :style="assetDetailSplitStyle"
+              >
+                <section class="master-panel master-panel--unframed" aria-label="Asset records">
+                  <header class="topbar master-pane-header">
+                    <div>
+                      <h1>Assets</h1>
+                      <p class="topbar-subtitle">{{ assets.length }} tracked record{{ assets.length === 1 ? '' : 's' }}</p>
+                    </div>
+                    <div class="topbar-actions">
+                      <Button type="button" @click="openAddSheet">
+                        <Plus class="topbar-action-icon" />
+                        Add
+                      </Button>
+                    </div>
+                  </header>
+
                   <div v-if="assets.length === 0" class="record-empty-state">
                     No assets yet.
                   </div>
 
                   <div v-else class="asset-cards-grid" role="list" aria-label="Asset records">
-                    <Card v-for="asset in assets" :key="asset.id" class="asset-record-card" role="listitem">
+                    <Card
+                      v-for="asset in assets"
+                      :key="asset.id"
+                      class="asset-record-card asset-record-card--clickable"
+                      :class="{ 'asset-record-card--selected': focusedAsset?.id === asset.id }"
+                      role="listitem"
+                      @click="openAssetDetail(asset)"
+                    >
                       <CardHeader class="asset-record-card__header">
-                        <CardTitle class="asset-record-card__title">{{ asset.name }}</CardTitle>
+                        <div class="object-record-card__title-row">
+                          <CardTitle class="asset-record-card__title">{{ asset.name }}</CardTitle>
+                          <button
+                            v-if="canManageAsset(asset)"
+                            class="object-edit-button"
+                            type="button"
+                            aria-label="Edit asset"
+                            title="Edit"
+                            @click.stop="startEditingAsset(asset)"
+                          >
+                            <Pencil class="object-edit-button__icon" />
+                          </button>
+                        </div>
                         <CardDescription class="asset-record-card__meta">{{ assetModelName(asset.model_id) }}</CardDescription>
                       </CardHeader>
 
@@ -3344,26 +3702,90 @@ onUnmounted(() => {
                       </CardContent>
                     </Card>
                   </div>
-                </CardContent>
-              </Card>
+                </section>
+
+                <button
+                  v-if="focusedAsset"
+                  class="master-detail-resizer"
+                  type="button"
+                  aria-label="Resize asset detail split"
+                  title="Resize"
+                  @pointerdown="startAssetSplitDrag"
+                ></button>
+
+                <aside v-if="focusedAsset" class="detail-pane detail-pane--unframed" aria-label="Asset detail">
+                  <div class="detail-pane-header">
+                    <div>
+                      <p class="eyebrow">Asset</p>
+                      <h2 class="detail-pane-title">{{ focusedAsset.name }}</h2>
+                      <p class="detail-pane-meta">{{ assetModelName(focusedAsset.model_id) }}</p>
+                    </div>
+                    <div class="detail-pane-actions">
+                      <button
+                        v-if="canManageAsset(focusedAsset)"
+                        class="detail-pane-action"
+                        type="button"
+                        aria-label="Edit asset"
+                        title="Edit"
+                        @click="startEditingAsset(focusedAsset)"
+                      >
+                        <Pencil class="detail-pane-action-icon" />
+                      </button>
+                      <button class="detail-pane-close" type="button" aria-label="Close asset detail" @click="closeAssetDetail">
+                        ×
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="detail-pane-body">
+                    <dl class="detail-field-list" aria-label="Asset fields">
+                      <div>
+                        <dt>Model</dt>
+                        <dd>{{ assetModelName(focusedAsset.model_id) }}</dd>
+                      </div>
+                      <div v-if="assetModelById(focusedAsset.model_id)?.tracking_type !== 'countable'">
+                        <dt>Serial number</dt>
+                        <dd>{{ focusedAsset.serial_number || '-' }}</dd>
+                      </div>
+                      <div v-else>
+                        <dt>Quantity</dt>
+                        <dd>{{ focusedAsset.quantity }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ assetCardEndOfSupportLabel(focusedAsset.model_id) }}</dt>
+                        <dd>{{ assetCardEndOfSupportValue(focusedAsset.model_id) }}</dd>
+                      </div>
+                      <div>
+                        <dt>Tenant ID</dt>
+                        <dd>{{ focusedAsset.tenant_id }}</dd>
+                      </div>
+                      <div>
+                        <dt>ID</dt>
+                        <dd>{{ focusedAsset.id }}</dd>
+                      </div>
+                      <div>
+                        <dt>Created</dt>
+                        <dd>{{ formatDate(focusedAsset.created_at) }}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                </aside>
+              </div>
             </section>
           </section>
 
-          <section v-else-if="isAssetAssignmentsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Assignments</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Asset assignments">
+          <ObjectCollectionView
+            v-else-if="isAssetAssignmentsPage"
+            v-bind="assetAssignmentsView"
+            :focused-record="focusedObject(assetAssignments, '/asset-assignments')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/asset-assignments', record)"
+            @close-detail="closeObjectDetail('/asset-assignments')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add assignment</CardTitle>
@@ -3451,64 +3873,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Assignments</CardTitle>
-                  <CardDescription>{{ assetAssignments.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="assetAssignments.length === 0" class="record-empty-state">No assignments yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="assignment in assetAssignments" :key="assignment.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ assetName(assignment.asset_id) }}</h3>
-                        <p class="object-record-card__meta">
-                          {{
-                            assignment.location_id
-                              ? locationName(assignment.location_id)
-                              : personName(assignment.person_id)
-                          }}
-                        </p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Start</dt>
-                            <dd>{{ assignment.start_date }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>End</dt>
-                            <dd>{{ assignment.end_date || '-' }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Tenant ID</dt>
-                            <dd>{{ assignment.tenant_id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isAssetCirculationsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Circulations</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Asset circulations">
+          <ObjectCollectionView
+            v-else-if="isAssetCirculationsPage"
+            v-bind="assetCirculationsView"
+            :focused-record="focusedObject(assetCirculations, '/asset-circulations')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/asset-circulations', record)"
+            @close-detail="closeObjectDetail('/asset-circulations')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add circulation</CardTitle>
@@ -3627,64 +4006,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Circulations</CardTitle>
-                  <CardDescription>{{ assetCirculations.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="assetCirculations.length === 0" class="record-empty-state">No circulations yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="circulation in assetCirculations" :key="circulation.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ assetName(circulation.asset_id) }}</h3>
-                        <p class="object-record-card__meta">{{ formatFieldName(circulation.circulation_type) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Target</dt>
-                            <dd>
-                              {{
-                                circulation.location_id
-                                  ? locationName(circulation.location_id)
-                                  : personName(circulation.person_id)
-                              }}
-                            </dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Occurred</dt>
-                            <dd>{{ formatDate(circulation.occurred_at) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Tenant ID</dt>
-                            <dd>{{ circulation.tenant_id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isAssetRepairsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Assets module</p>
-                <h1>Repairs</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Asset repairs">
+          <ObjectCollectionView
+            v-else-if="isAssetRepairsPage"
+            v-bind="assetRepairsView"
+            :focused-record="focusedObject(assetRepairs, '/asset-repairs')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/asset-repairs', record)"
+            @close-detail="closeObjectDetail('/asset-repairs')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add repair</CardTitle>
@@ -3779,66 +4115,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Repairs</CardTitle>
-                  <CardDescription>{{ assetRepairs.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="assetRepairs.length === 0" class="record-empty-state">No repairs yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="repair in assetRepairs" :key="repair.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ repair.title }}</h3>
-                        <p class="object-record-card__meta">{{ assetName(repair.asset_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Status</dt>
-                            <dd>{{ formatFieldName(repair.status) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Priority</dt>
-                            <dd>{{ formatFieldName(repair.priority) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Location</dt>
-                            <dd>{{ repair.location_id ? locationName(repair.location_id) : '-' }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Reported</dt>
-                            <dd>{{ formatDate(repair.reported_at) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Resolved</dt>
-                            <dd>{{ repair.resolved_at ? formatDate(repair.resolved_at) : '-' }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isLocationsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Locations module</p>
-                <h1>Locations</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Locations">
+          <ObjectCollectionView
+            v-else-if="isLocationsPage"
+            v-bind="locationsView"
+            :focused-record="focusedObject(locations, '/locations')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/locations', record)"
+            @close-detail="closeObjectDetail('/locations')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add location</CardTitle>
@@ -3894,54 +4185,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Locations</CardTitle>
-                  <CardDescription>{{ locations.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="locations.length === 0" class="record-empty-state">No locations yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="location in locations" :key="location.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ location.name }}</h3>
-                        <p class="object-record-card__meta">{{ locationTypeName(location.type_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Parent</dt>
-                            <dd>{{ location.parent_id ? locationName(location.parent_id) : '-' }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ location.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isLocationTypesPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Locations module</p>
-                <h1>Types</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Location types">
+          <ObjectCollectionView
+            v-else-if="isLocationTypesPage"
+            v-bind="locationTypesView"
+            :focused-record="focusedObject(locationTypes, '/location-types')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/location-types', record)"
+            @close-detail="closeObjectDetail('/location-types')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add location type</CardTitle>
@@ -3966,50 +4224,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Location types</CardTitle>
-                  <CardDescription>{{ locationTypes.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="locationTypes.length === 0" class="record-empty-state">No location types yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="locationType in locationTypes" :key="locationType.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ locationType.name }}</h3>
-                        <p class="object-record-card__meta">{{ formatDate(locationType.created_at) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ locationType.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isPersonsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census module</p>
-                <h1>People</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="People">
+          <ObjectCollectionView
+            v-else-if="isPersonsPage"
+            v-bind="personsView"
+            :focused-record="focusedObject(persons, '/persons')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/persons', record)"
+            @close-detail="closeObjectDetail('/persons')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add person</CardTitle>
@@ -4022,50 +4251,21 @@ onUnmounted(() => {
                   <Button :disabled="isLoading" @click="submitAddSheet(createPerson)">Add person</Button>
                 </CardFooter>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>People</CardTitle>
-                  <CardDescription>{{ persons.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="persons.length === 0" class="record-empty-state">No people yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="person in persons" :key="person.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ personName(person.id) }}</h3>
-                        <p class="object-record-card__meta">{{ person.id }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Current identity ID</dt>
-                            <dd>{{ person.current_identity_id || 'None' }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isIdentitiesPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census module</p>
-                <h1>Identities</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Identities">
+          <ObjectCollectionView
+            v-else-if="isIdentitiesPage"
+            v-bind="identitiesView"
+            :focused-record="focusedObject(identities, '/identities')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/identities', record)"
+            @close-detail="closeObjectDetail('/identities')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add identity</CardTitle>
@@ -4122,52 +4322,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Identities</CardTitle>
-                  <CardDescription>{{ identities.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="identities.length === 0" class="record-empty-state">No identities yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="identity in identities" :key="identity.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">
-                          {{ identity.first_name }} {{ identity.middle_name || '' }} {{ identity.last_name }}
-                        </h3>
-                        <p class="object-record-card__meta">{{ identity.person_id }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ identity.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isSchoolsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census Edu module</p>
-                <h1>Schools</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Schools">
+          <ObjectCollectionView
+            v-else-if="isSchoolsPage"
+            v-bind="schoolsView"
+            :focused-record="focusedObject(schools, '/schools')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/schools', record)"
+            @close-detail="closeObjectDetail('/schools')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add school</CardTitle>
@@ -4187,50 +4356,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Schools</CardTitle>
-                  <CardDescription>{{ schools.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="schools.length === 0" class="record-empty-state">No schools yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="school in schools" :key="school.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ school.name }}</h3>
-                        <p class="object-record-card__meta">{{ formatDate(school.created_at) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ school.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isSchoolYearsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census Edu module</p>
-                <h1>School Years</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="School years">
+          <ObjectCollectionView
+            v-else-if="isSchoolYearsPage"
+            v-bind="schoolYearsView"
+            :focused-record="focusedObject(schoolYears, '/school-years')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/school-years', record)"
+            @close-detail="closeObjectDetail('/school-years')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add school year</CardTitle>
@@ -4260,50 +4400,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>School years</CardTitle>
-                  <CardDescription>{{ schoolYears.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="schoolYears.length === 0" class="record-empty-state">No school years yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="schoolYear in schoolYears" :key="schoolYear.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ schoolYear.name }}</h3>
-                        <p class="object-record-card__meta">{{ schoolYear.start }} - {{ schoolYear.end }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ schoolYear.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isSchoolCalendarsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census Edu module</p>
-                <h1>School Calendars</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="School calendars">
+          <ObjectCollectionView
+            v-else-if="isSchoolCalendarsPage"
+            v-bind="schoolCalendarsView"
+            :focused-record="focusedObject(schoolCalendars, '/school-calendars')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/school-calendars', record)"
+            @close-detail="closeObjectDetail('/school-calendars')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add school calendar</CardTitle>
@@ -4355,54 +4466,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>School calendars</CardTitle>
-                  <CardDescription>{{ schoolCalendars.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="schoolCalendars.length === 0" class="record-empty-state">No school calendars yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="schoolCalendar in schoolCalendars" :key="schoolCalendar.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ schoolCalendar.name }}</h3>
-                        <p class="object-record-card__meta">{{ schoolName(schoolCalendar.school_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Calendar</dt>
-                            <dd>{{ schoolYearName(schoolCalendar.calendar_id) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ schoolCalendar.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isSchoolEnrollmentsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census Edu module</p>
-                <h1>School Enrollments</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="School enrollments">
+          <ObjectCollectionView
+            v-else-if="isSchoolEnrollmentsPage"
+            v-bind="schoolEnrollmentsView"
+            :focused-record="focusedObject(schoolEnrollments, '/school-enrollments')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/school-enrollments', record)"
+            @close-detail="closeObjectDetail('/school-enrollments')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add enrollment</CardTitle>
@@ -4456,50 +4534,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>School enrollments</CardTitle>
-                  <CardDescription>{{ schoolEnrollments.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="schoolEnrollments.length === 0" class="record-empty-state">No school enrollments yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="schoolEnrollment in schoolEnrollments" :key="schoolEnrollment.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ personName(schoolEnrollment.person_id) }}</h3>
-                        <p class="object-record-card__meta">{{ schoolCalendarName(schoolEnrollment.calendar_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ schoolEnrollment.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isSchoolEmploymentsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census Edu module</p>
-                <h1>School Employments</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="School employments">
+          <ObjectCollectionView
+            v-else-if="isSchoolEmploymentsPage"
+            v-bind="schoolEmploymentsView"
+            :focused-record="focusedObject(schoolEmployments, '/school-employments')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/school-employments', record)"
+            @close-detail="closeObjectDetail('/school-employments')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add school employment</CardTitle>
@@ -4544,50 +4593,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>School employments</CardTitle>
-                  <CardDescription>{{ schoolEmployments.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="schoolEmployments.length === 0" class="record-empty-state">No school employments yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="schoolEmployment in schoolEmployments" :key="schoolEmployment.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ personName(schoolEmployment.person_id) }}</h3>
-                        <p class="object-record-card__meta">{{ schoolEmployment.start_date }} - {{ schoolEmployment.end_date || 'Active' }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ schoolEmployment.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isSchoolEmploymentAssignmentsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Census Edu module</p>
-                <h1>School Employment Assignments</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="School employment assignments">
+          <ObjectCollectionView
+            v-else-if="isSchoolEmploymentAssignmentsPage"
+            v-bind="schoolEmploymentAssignmentsView"
+            :focused-record="focusedObject(schoolEmploymentAssignments, '/school-employment-assignments')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/school-employment-assignments', record)"
+            @close-detail="closeObjectDetail('/school-employment-assignments')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add school employment assignment</CardTitle>
@@ -4647,62 +4667,21 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>School employment assignments</CardTitle>
-                  <CardDescription>{{ schoolEmploymentAssignments.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="schoolEmploymentAssignments.length === 0" class="record-empty-state">No school employment assignments yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card
-                      v-for="schoolEmploymentAssignment in schoolEmploymentAssignments"
-                      :key="schoolEmploymentAssignment.id"
-                      class="object-record-card"
-                    >
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ personName(schoolEmploymentAssignment.person_id) }}</h3>
-                        <p class="object-record-card__meta">{{ schoolName(schoolEmploymentAssignment.school_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Start</dt>
-                            <dd>{{ schoolEmploymentAssignment.start_date }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>End</dt>
-                            <dd>{{ schoolEmploymentAssignment.end_date || 'Active' }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ schoolEmploymentAssignment.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isTenantsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Platform</p>
-                <h1>Tenants</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="Tenants">
+          <ObjectCollectionView
+            v-else-if="isTenantsPage"
+            v-bind="tenantsView"
+            :focused-record="focusedObject(tenants, '/tenants')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/tenants', record)"
+            @close-detail="closeObjectDetail('/tenants')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add tenant</CardTitle>
@@ -4734,48 +4713,20 @@ onUnmounted(() => {
                   </CardDescription>
                 </CardHeader>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Tenants</CardTitle>
-                  <CardDescription>{{ tenants.length }} visible record(s)</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="tenants.length === 0" class="record-empty-state">
-                    No tenant records available.
-                  </div>
-                  <div v-else class="tenant-cards-grid">
-                    <Card v-for="tenant in tenants" :key="tenant.id" class="tenant-record-card">
-                      <CardHeader class="tenant-record-card__header">
-                        <CardTitle class="tenant-record-card__title">{{ tenant.name }}</CardTitle>
-                        <CardDescription class="tenant-record-card__meta">
-                          Created {{ formatDate(tenant.created_at) }}
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent class="tenant-record-card__body">
-                        <dl class="tenant-record-card__details">
-                          <div class="tenant-record-card__detail">
-                            <dt>Tenant ID</dt>
-                            <dd>{{ tenant.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isUsersPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Users module</p>
-                <h1>Users</h1>
-              </div>
-            </header>
-
-            <section class="users-view" aria-label="Users">
+          <ObjectCollectionView
+            v-else-if="isUsersPage"
+            v-bind="usersView"
+            :focused-record="focusedObject(users, '/users')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @open-record="(record) => openObjectDetail('/users', record)"
+            @close-detail="closeObjectDetail('/users')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card>
                 <CardHeader>
                   <p class="eyebrow">Signed in</p>
@@ -4794,54 +4745,21 @@ onUnmounted(() => {
                   </Button>
                 </CardFooter>
               </Card>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Users</CardTitle>
-                  <CardDescription>{{ users.length }} registered accounts</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="users.length === 0" class="record-empty-state">No users available.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="user in users" :key="user.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ user.username }}</h3>
-                        <p class="object-record-card__meta">{{ user.email }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Person ID</dt>
-                            <dd>{{ user.person_id || '-' }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Created</dt>
-                            <dd>{{ formatDate(user.created_at) }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isUserGroupsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Users module</p>
-                <h1>User Groups</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="User groups">
+          <ObjectCollectionView
+            v-else-if="isUserGroupsPage"
+            v-bind="userGroupsView"
+            :focused-record="focusedObject(userGroups, '/user-groups')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/user-groups', record)"
+            @close-detail="closeObjectDetail('/user-groups')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add user group</CardTitle>
@@ -4861,55 +4779,26 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
+            </template>
+            <template #detail-related>
+              <Button variant="outline" @click="pushPath('/user-group-memberships')">
+                Manage memberships
+              </Button>
+            </template>
+          </ObjectCollectionView>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>User groups</CardTitle>
-                  <CardDescription>{{ userGroups.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="userGroups.length === 0" class="record-empty-state">No user groups yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="userGroup in userGroups" :key="userGroup.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ userGroup.name }}</h3>
-                        <p class="object-record-card__meta">{{ formatDate(userGroup.created_at) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ userGroup.id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-                <CardFooter>
-                  <Button variant="outline" @click="pushPath('/user-group-memberships')">
-                    Manage memberships
-                  </Button>
-                </CardFooter>
-              </Card>
-            </section>
-          </section>
-
-          <section v-else-if="isUserGroupMembershipsPage" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Users module</p>
-                <h1>User Group Memberships</h1>
-              </div>
-              <div class="topbar-actions">
-                <Button type="button" @click="openAddSheet">
-                  <Plus class="topbar-action-icon" />
-                  Add
-                </Button>
-              </div>
-            </header>
-
-            <section class="management-view" aria-label="User group memberships">
+          <ObjectCollectionView
+            v-else-if="isUserGroupMembershipsPage"
+            v-bind="userGroupMembershipsView"
+            :focused-record="focusedObject(userGroupMemberships, '/user-group-memberships')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/user-group-memberships', record)"
+            @close-detail="closeObjectDetail('/user-group-memberships')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
                   <CardTitle>Add user group membership</CardTitle>
@@ -4956,38 +4845,8 @@ onUnmounted(() => {
                   </form>
                 </CardContent>
               </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>User group memberships</CardTitle>
-                  <CardDescription>{{ userGroupMemberships.length }} tracked records</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div v-if="userGroupMemberships.length === 0" class="record-empty-state">No user group memberships yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card v-for="membership in userGroupMemberships" :key="membership.id" class="object-record-card">
-                      <CardHeader class="object-record-card__header">
-                        <h3 class="object-record-card__title">{{ userName(membership.user_id) }}</h3>
-                        <p class="object-record-card__meta">{{ userGroupName(membership.user_group_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>ID</dt>
-                            <dd>{{ membership.id }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Created</dt>
-                            <dd>{{ formatDate(membership.created_at) }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          </section>
+            </template>
+          </ObjectCollectionView>
         </template>
 
       </section>
