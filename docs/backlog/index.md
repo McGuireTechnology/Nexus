@@ -86,3 +86,30 @@ Frontend information architecture. Added switchable sidebar/top-bar navigation, 
 ![Created](https://img.shields.io/badge/Created-2026--06--28-4b5563)
 
 Frontend object workflow consolidation. Added sheet-based object editing for assets and asset models, generalized split master/detail object views across modules, introduced URL-focused object selection routes, and split frontend helpers into shared, infrastructure, application, feature, and component layers.
+
+### Issue parent model
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--28-4b5563)
+
+Service module foundation. Introduced a parent Issue model with service request, known problem, incident, post-incident analysis, change, and repair subtypes. Added list and create flows for the parent issue workspace and service subtypes. Asset repairs now write through this parent issue model while preserving repair-specific asset and location fields.
+
+### Projects module
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--28-4b5563)
+
+Project service organization. Added Projects as the core organizing object for issues, associated issues to projects, and seeded Technology Service and Maintenance Service as shared service projects.
+
+### Education module API expansion
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--01-4b5563)
+
+Education backend consolidation. Moved school-related route adapters into the `education` API package, expanded education LCRUD and lifecycle endpoints, added school grade levels and employment assignment types, and documented the package boundary.

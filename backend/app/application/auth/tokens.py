@@ -16,7 +16,7 @@ from backend.app.domain.users import UserPublic
 from backend.app.ids import generate_ulid
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/me/signin", auto_error=False)
 
 
 def create_access_token(user: UserPublic) -> str:
@@ -26,7 +26,6 @@ def create_access_token(user: UserPublic) -> str:
         "sub": user.id,
         "username": user.username,
         "email": user.email,
-        "tenant_id": user.tenant_id,
         "jti": generate_ulid(),
         "iat": int(now.timestamp()),
         "exp": int(expires_at.timestamp()),

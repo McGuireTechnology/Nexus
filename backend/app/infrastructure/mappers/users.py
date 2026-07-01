@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from backend.app.domain.users import UserGroupMembershipPublic, UserGroupPublic, UserPublic
+from backend.app.domain.users import CurrentUser, GroupPublic, UserPublic
 
 
 def user_from_row(row: Mapping[str, Any]) -> UserPublic:
@@ -9,26 +9,31 @@ def user_from_row(row: Mapping[str, Any]) -> UserPublic:
         id=str(row["id"]),
         username=row["username"],
         email=row["email"],
-        tenant_id=str(row["tenant_id"]),
         person_id=str(row["person_id"]) if row["person_id"] else None,
+        deactivated_at=row.get("deactivated_at"),
         created_at=row["created_at"],
     )
 
 
-def user_group_from_row(row: Mapping[str, Any]) -> UserGroupPublic:
-    return UserGroupPublic(
+def current_user_from_row(row: Mapping[str, Any]) -> CurrentUser:
+    return CurrentUser(
+        id=str(row["id"]),
+        username=row["username"],
+        email=row["email"],
+        current_tenant_id=str(row["current_tenant_id"]),
+        current_project_id=str(row["current_project_id"]) if row.get("current_project_id") else None,
+        person_id=str(row["person_id"]) if row["person_id"] else None,
+        deactivated_at=row.get("deactivated_at"),
+        created_at=row["created_at"],
+    )
+
+
+def group_from_row(row: Mapping[str, Any]) -> GroupPublic:
+    return GroupPublic(
         id=str(row["id"]),
         tenant_id=str(row["tenant_id"]),
+        project_id=str(row["project_id"]) if row.get("project_id") else None,
         name=row["name"],
-        created_at=row["created_at"],
-    )
-
-
-def user_group_membership_from_row(row: Mapping[str, Any]) -> UserGroupMembershipPublic:
-    return UserGroupMembershipPublic(
-        id=str(row["id"]),
-        tenant_id=str(row["tenant_id"]),
-        user_id=str(row["user_id"]),
-        user_group_id=str(row["user_group_id"]),
+        archived_at=row.get("archived_at"),
         created_at=row["created_at"],
     )

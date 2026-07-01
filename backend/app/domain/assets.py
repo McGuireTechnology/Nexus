@@ -58,8 +58,11 @@ class AssetCreate(BaseModel):
     quantity: int = Field(default=1, ge=1)
 
 
-class AssetUpdate(AssetCreate):
-    pass
+class AssetUpdate(BaseModel):
+    model_id: str | None = Field(default=None, min_length=26, max_length=26)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    serial_number: str | None = Field(default=None, max_length=120)
+    quantity: int | None = Field(default=None, ge=1)
 
 
 class AssetPublic(BaseModel):
@@ -69,6 +72,12 @@ class AssetPublic(BaseModel):
     name: str
     serial_number: str | None = None
     quantity: int
+    status: str
+    archived_at: datetime | None = None
+    retired_at: datetime | None = None
+    disposed_at: datetime | None = None
+    lost_at: datetime | None = None
+    stolen_at: datetime | None = None
     created_at: datetime
 
 
@@ -77,6 +86,13 @@ class AssetAssignmentCreate(BaseModel):
     person_id: str | None = Field(default=None, max_length=26)
     location_id: str | None = Field(default=None, max_length=26)
     start_date: date
+    end_date: date | None = None
+
+
+class AssetAssignmentUpdate(BaseModel):
+    person_id: str | None = Field(default=None, max_length=26)
+    location_id: str | None = Field(default=None, max_length=26)
+    start_date: date | None = None
     end_date: date | None = None
 
 
@@ -138,6 +154,7 @@ class AssetRepairCreate(BaseModel):
 
 class AssetRepairPublic(BaseModel):
     id: str
+    issue_id: str
     tenant_id: str
     asset_id: str
     title: str
@@ -153,6 +170,7 @@ class AssetRepairPublic(BaseModel):
 __all__ = [
     "AssetAssignmentCreate",
     "AssetAssignmentPublic",
+    "AssetAssignmentUpdate",
     "AssetCirculationCreate",
     "AssetCirculationPublic",
     "AssetCirculationType",

@@ -52,6 +52,12 @@ def asset_from_row(row: Mapping[str, Any]) -> AssetPublic:
         name=row["name"],
         serial_number=row["serial_number"],
         quantity=row["quantity"],
+        status=row["status"],
+        archived_at=row["archived_at"],
+        retired_at=row["retired_at"],
+        disposed_at=row["disposed_at"],
+        lost_at=row["lost_at"],
+        stolen_at=row["stolen_at"],
         created_at=row["created_at"],
     )
 
@@ -86,6 +92,7 @@ def asset_circulation_from_row(row: Mapping[str, Any]) -> AssetCirculationPublic
 def asset_repair_from_row(row: Mapping[str, Any]) -> AssetRepairPublic:
     return AssetRepairPublic(
         id=str(row["id"]),
+        issue_id=str(row["issue_id"]),
         tenant_id=str(row["tenant_id"]),
         asset_id=str(row["asset_id"]),
         title=row["title"],

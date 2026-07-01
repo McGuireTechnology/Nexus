@@ -3,15 +3,15 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 
 from backend.app.application.auth.tokens import decode_token, oauth2_scheme, resolve_token
-from backend.app.domain.users import UserPublic
+from backend.app.domain.users import CurrentUser
 from backend.app.infrastructure.database import fetch_one, get_session
-from backend.app.infrastructure.mappers import user_from_row
+from backend.app.infrastructure.mappers import current_user_from_row
 
 
 def get_current_user(
     request: Request,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)],
-) -> UserPublic:
+) -> CurrentUser:
     token = resolve_token(bearer_token, request)
     payload = decode_token(token)
 
@@ -21,10 +21,10 @@ def get_current_user(
             """
             SELECT EXISTS(
                 SELECT 1 FROM revoked_tokens
-                WHERE jti = %s AND tenant_id = %s AND expires_at > now()
+                WHERE jti = %s AND expires_at > now()
             ) AS revoked
             """,
-            (payload["jti"], payload.get("tenant_id")),
+            (payload["jti"],),
         )
 
         if revoked_token and revoked_token["revoked"]:
@@ -37,14 +37,41 @@ def get_current_user(
         user = fetch_one(
             session,
             """
-            SELECT id, username, email, tenant_id, person_id, created_at
-            FROM users
-            WHERE id = %s
+            SELECT
+                u.id,
+                u.username,
+                u.email,
+                COALESCE(s.current_tenant_id, p.default_tenant_id) AS current_tenant_id,
+                COALESCE(s.current_project_id, p.default_project_id) AS current_project_id,
+                u.person_id,
+                u.deactivated_at,
+                u.created_at
+            FROM users u
+            LEFT JOIN user_preferences p
+              ON p.user_id = u.id
+            LEFT JOIN user_sessions s
+              ON s.user_id = u.id
+             AND s.token_jti = %s
+            WHERE u.id = %s
             """,
-            (payload["sub"],),
+            (payload["jti"], payload["sub"]),
         )
 
         if user:
+            if user["deactivated_at"]:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User is deactivated.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
+            if not user["current_tenant_id"]:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Current tenant is not configured.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
             tenant_groups = fetch_one(
                 session,
                 """
@@ -52,7 +79,7 @@ def get_current_user(
                 FROM tenants
                 WHERE id = %s
                 """,
-                (user["tenant_id"],),
+                (user["current_tenant_id"],),
             )
 
             if not tenant_groups:
@@ -74,7 +101,7 @@ def get_current_user(
                 ) AS has_membership
                 """,
                 (
-                    user["tenant_id"],
+                    user["current_tenant_id"],
                     user["id"],
                     tenant_groups["tenant_admin_group_id"],
                     tenant_groups["tenant_users_group_id"],
@@ -94,12 +121,12 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    return user_from_row(user)
+    return current_user_from_row(user)
 
 
 def get_current_tenant_admin(
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-) -> UserPublic:
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> CurrentUser:
     with get_session() as session:
         tenant_groups = fetch_one(
             session,
@@ -108,7 +135,7 @@ def get_current_tenant_admin(
             FROM tenants
             WHERE id = %s
             """,
-            (current_user.tenant_id,),
+            (current_user.current_tenant_id,),
         )
 
         if not tenant_groups:
@@ -129,7 +156,7 @@ def get_current_tenant_admin(
                   AND user_group_id = %s
             ) AS is_admin
             """,
-            (current_user.tenant_id, current_user.id, tenant_groups["tenant_admin_group_id"]),
+            (current_user.current_tenant_id, current_user.id, tenant_groups["tenant_admin_group_id"]),
         )
 
     if not is_tenant_admin or not is_tenant_admin["is_admin"]:

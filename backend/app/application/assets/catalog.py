@@ -244,7 +244,7 @@ def create_asset_type(
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    current_user.current_tenant_id,
                     asset_type.name.strip(),
                     asset_type.end_of_support_label.strip() if asset_type.end_of_support_label else None,
                 ),
@@ -297,7 +297,7 @@ def create_asset_model(
             session,
             table="asset_types",
             record_id=asset_model.asset_type_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Asset type does not exist.",
             include_root_shared=True,
         )
@@ -305,7 +305,7 @@ def create_asset_model(
             session,
             table="asset_manufacturers",
             record_id=asset_model.manufacturer_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Asset manufacturer does not exist.",
             include_root_shared=True,
         )
@@ -329,7 +329,7 @@ def create_asset_model(
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    current_user.current_tenant_id,
                     asset_model.asset_type_id,
                     asset_model.manufacturer_id,
                     asset_model.name.strip(),

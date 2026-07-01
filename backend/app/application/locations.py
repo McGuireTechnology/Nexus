@@ -58,7 +58,7 @@ def create_location_type(
                 VALUES (%s, %s, %s)
                 RETURNING id, tenant_id, name, created_at
                 """,
-                (generate_ulid(), current_user.tenant_id, location_type.name.strip()),
+                (generate_ulid(), current_user.current_tenant_id, location_type.name.strip()),
             )
             session.commit()
         except IntegrityError as exc:
@@ -108,7 +108,7 @@ def create_location(
             session,
             table="locations",
             record_id=location.parent_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Parent location does not exist.",
             include_root_shared=True,
         )
@@ -116,7 +116,7 @@ def create_location(
             session,
             table="location_types",
             record_id=location.type_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Location type does not exist.",
             include_root_shared=True,
         )
@@ -132,7 +132,7 @@ def create_location(
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    current_user.current_tenant_id,
                     location.parent_id,
                     location.name.strip(),
                     location.type_id,

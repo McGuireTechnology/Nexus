@@ -84,7 +84,7 @@ def create_asset_circulation(
             session,
             table="assets",
             record_id=circulation.asset_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Asset does not exist.",
             include_root_shared=True,
         )
@@ -92,7 +92,7 @@ def create_asset_circulation(
             session,
             table="persons",
             record_id=circulation.person_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Person does not exist.",
             include_root_shared=True,
         )
@@ -100,7 +100,7 @@ def create_asset_circulation(
             session,
             table="locations",
             record_id=circulation.location_id,
-            tenant_id=current_user.tenant_id,
+            tenant_id=current_user.current_tenant_id,
             missing_message="Location does not exist.",
             include_root_shared=True,
         )
@@ -134,7 +134,7 @@ def create_asset_circulation(
                 """,
                 (
                     generate_ulid(),
-                    current_user.tenant_id,
+                    current_user.current_tenant_id,
                     circulation.asset_id,
                     circulation.circulation_type,
                     circulation.person_id,

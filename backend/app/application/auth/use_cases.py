@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from typing import Any
 
 from pwdlib import PasswordHash
@@ -23,6 +24,31 @@ from backend.app.infrastructure.mappers import user_from_row
 password_hash = PasswordHash((Argon2Hasher(),))
 
 
+def create_user_session(
+    *,
+    user_id: str,
+    token_jti: str,
+    current_tenant_id: str,
+    current_project_id: str | None = None,
+    expires_at: datetime,
+) -> None:
+    with get_session() as session:
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_sessions (id, user_id, token_jti, current_tenant_id, current_project_id, expires_at)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (token_jti) DO UPDATE
+            SET current_tenant_id = EXCLUDED.current_tenant_id,
+                current_project_id = EXCLUDED.current_project_id,
+                expires_at = EXCLUDED.expires_at,
+                updated_at = now()
+            """,
+            (generate_ulid(), user_id, token_jti, current_tenant_id, current_project_id, expires_at),
+        )
+        session.commit()
+
+
 def get_user_by_identifier(identifier: str) -> Mapping[str, Any] | None:
     normalized_identifier = identifier.strip().lower()
 
@@ -30,9 +56,20 @@ def get_user_by_identifier(identifier: str) -> Mapping[str, Any] | None:
         return fetch_one(
             session,
             """
-            SELECT id, username, email, tenant_id, person_id, password_hash, created_at
-            FROM users
-            WHERE lower(username) = %s OR lower(email) = %s
+            SELECT
+                u.id,
+                u.username,
+                u.email,
+                p.default_tenant_id AS current_tenant_id,
+                p.default_project_id AS current_project_id,
+                u.person_id,
+                u.password_hash,
+                u.deactivated_at,
+                u.created_at
+            FROM users u
+            LEFT JOIN user_preferences p
+              ON p.user_id = u.id
+            WHERE lower(u.username) = %s OR lower(u.email) = %s
             """,
             (normalized_identifier, normalized_identifier),
         )
@@ -65,15 +102,14 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
             created_user_row = fetch_one(
                 session,
                 """
-                INSERT INTO users (id, username, email, tenant_id, password_hash, person_id)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id, username, email, tenant_id, person_id, created_at
+                INSERT INTO users (id, username, email, password_hash, person_id)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, username, email, person_id, deactivated_at, created_at
                 """,
                 (
                     generate_ulid(),
                     username,
                     email,
-                    created_tenant_row["id"],
                     password_hash.hash(user.password),
                     None,
                 ),
@@ -91,6 +127,17 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
                 user_id=str(created_user_row["id"]),
                 user_group_id=tenant_users_group_id,
             )
+            execute_sql(
+                session,
+                """
+                INSERT INTO user_preferences (user_id, default_tenant_id)
+                VALUES (%s, %s)
+                ON CONFLICT (user_id) DO UPDATE
+                SET default_tenant_id = EXCLUDED.default_tenant_id,
+                    updated_at = now()
+                """,
+                (created_user_row["id"], created_tenant_row["id"]),
+            )
             session.commit()
         except IntegrityError as exc:
             session.rollback()
@@ -102,7 +149,16 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
         assert created_user_row is not None
         created_user = user_from_row(created_user_row)
 
-    return create_access_token(created_user), created_user
+    access_token = create_access_token(created_user)
+    token_payload = decode_token(access_token)
+    create_user_session(
+        user_id=created_user.id,
+        token_jti=token_payload["jti"],
+        current_tenant_id=str(created_tenant_row["id"]),
+        current_project_id=None,
+        expires_at=datetime.fromtimestamp(token_payload["exp"], tz=timezone.utc),
+    )
+    return access_token, created_user
 
 
 def sign_in_user(identifier: str, password: str) -> tuple[str, UserPublic]:
@@ -117,8 +173,34 @@ def sign_in_user(identifier: str, password: str) -> tuple[str, UserPublic]:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if user["deactivated_at"]:
+        from fastapi import HTTPException, status
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User is deactivated.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user["current_tenant_id"]:
+        from fastapi import HTTPException, status
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Default tenant is not configured.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     public_user = user_from_row(user)
-    return create_access_token(public_user), public_user
+    access_token = create_access_token(public_user)
+    token_payload = decode_token(access_token)
+    create_user_session(
+        user_id=public_user.id,
+        token_jti=token_payload["jti"],
+        current_tenant_id=str(user["current_tenant_id"]),
+        current_project_id=str(user["current_project_id"]) if user["current_project_id"] else None,
+        expires_at=datetime.fromtimestamp(token_payload["exp"], tz=timezone.utc),
+    )
+    return access_token, public_user
 
 
 def sign_out_user(current_user: UserPublic, token: str) -> None:
@@ -135,7 +217,16 @@ def sign_out_user(current_user: UserPublic, token: str) -> None:
             VALUES (%s, %s, %s, %s)
             ON CONFLICT (jti) DO NOTHING
             """,
-            (payload["jti"], current_user.id, current_user.tenant_id, expires_at),
+            (payload["jti"], current_user.id, current_user.current_tenant_id, expires_at),
+        )
+        execute_sql(
+            session,
+            """
+            DELETE FROM user_sessions
+            WHERE token_jti = %s
+              AND user_id = %s
+            """,
+            (payload["jti"], current_user.id),
         )
         session.commit()
 

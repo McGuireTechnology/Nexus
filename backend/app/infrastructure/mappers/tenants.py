@@ -10,5 +10,6 @@ def tenant_from_row(row: Mapping[str, Any]) -> TenantPublic:
         name=row["name"],
         tenant_admin_group_id=str(row["tenant_admin_group_id"]),
         tenant_users_group_id=str(row["tenant_users_group_id"]),
+        archived_at=row["archived_at"],
         created_at=row["created_at"],
     )

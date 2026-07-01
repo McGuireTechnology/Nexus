@@ -14,6 +14,9 @@ from backend.app.infrastructure.database import fetch_all, fetch_one, get_sessio
 from backend.app.infrastructure.mappers import school_calendar_from_row
 
 
+SCHOOL_CALENDAR_SELECT_COLUMNS = "id, tenant_id, school_id, calendar_id, name, created_at"
+
+
 def list_school_calendars(
     *,
     tenant_filter: str | None,
@@ -29,8 +32,8 @@ def list_school_calendars(
             school_calendar_from_row(row)
             for row in fetch_all(
                 session,
-                """
-                SELECT id, tenant_id, school_id, calendar_id, name, created_at
+                f"""
+                SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
                 FROM school_calendars
                 WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
@@ -97,3 +100,57 @@ def create_school_calendar(
 
         assert created_school_calendar_row is not None
         return school_calendar_from_row(created_school_calendar_row)
+
+
+def list_school_calendars_for_school(
+    school_id: str,
+    *,
+    tenant_filter: str | None,
+    current_user: UserPublic,
+) -> list[SchoolCalendarPublic]:
+    with get_session() as session:
+        tenant_scope_ids = resolve_object_tenant_scope_ids_for_filter(
+            session,
+            requested_scope=tenant_filter,
+            current_user=current_user,
+        )
+        return [
+            school_calendar_from_row(row)
+            for row in fetch_all(
+                session,
+                f"""
+                SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
+                FROM school_calendars
+                WHERE school_id = %s AND tenant_id = ANY(%s)
+                ORDER BY name ASC
+                """,
+                (school_id, tenant_scope_ids),
+            )
+        ]
+
+
+def list_school_calendars_for_school_year(
+    school_year_id: str,
+    *,
+    tenant_filter: str | None,
+    current_user: UserPublic,
+) -> list[SchoolCalendarPublic]:
+    with get_session() as session:
+        tenant_scope_ids = resolve_object_tenant_scope_ids_for_filter(
+            session,
+            requested_scope=tenant_filter,
+            current_user=current_user,
+        )
+        return [
+            school_calendar_from_row(row)
+            for row in fetch_all(
+                session,
+                f"""
+                SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
+                FROM school_calendars
+                WHERE calendar_id = %s AND tenant_id = ANY(%s)
+                ORDER BY name ASC
+                """,
+                (school_year_id, tenant_scope_ids),
+            )
+        ]

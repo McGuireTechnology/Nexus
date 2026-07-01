@@ -35,8 +35,8 @@ def resolve_tenant_scope_ids_for_filter(
     requested_scope = (requested_scope or "").strip()
 
     if not requested_scope:
-        if current_user.tenant_id in accessible_tenant_ids:
-            return [current_user.tenant_id]
+        if current_user.current_tenant_id in accessible_tenant_ids:
+            return [current_user.current_tenant_id]
 
         return [accessible_tenant_ids[0]]
 

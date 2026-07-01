@@ -13,7 +13,7 @@ def ensure_tenant_default_groups(session: Session, tenant_id: str) -> tuple[str,
         """
         SELECT id
         FROM user_groups
-        WHERE tenant_id = %s AND name = %s
+        WHERE tenant_id = %s AND name = %s AND project_id IS NULL
         """,
         (tenant_id, TENANT_ADMINS_GROUP_NAME),
     )
@@ -34,7 +34,7 @@ def ensure_tenant_default_groups(session: Session, tenant_id: str) -> tuple[str,
         """
         SELECT id
         FROM user_groups
-        WHERE tenant_id = %s AND name = %s
+        WHERE tenant_id = %s AND name = %s AND project_id IS NULL
         """,
         (tenant_id, TENANT_USERS_GROUP_NAME),
     )
@@ -136,8 +136,8 @@ def resolve_accessible_tenant_ids(session: Session, current_user: UserPublic) ->
 
     tenant_ids = [str(row["tenant_id"]) for row in membership_rows]
 
-    if current_user.tenant_id not in tenant_ids:
-        tenant_ids.append(current_user.tenant_id)
+    if current_user.current_tenant_id not in tenant_ids:
+        tenant_ids.append(current_user.current_tenant_id)
 
     return tenant_ids
 
