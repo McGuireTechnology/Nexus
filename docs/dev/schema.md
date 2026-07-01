@@ -1,9 +1,86 @@
 # Database Schema
 
-This document describes the current PostgreSQL schema for Nexus (public schema).
+This document describes the current PostgreSQL schema direction for Nexus.
 
 - Source: live database metadata via information_schema and pg_constraint
 - Generated: 2026-06-25
+
+## Schema Direction
+
+Nexus is moving away from a single-schema PostgreSQL layout.
+
+- Current state: almost all tables live in `public`
+- Target state: Nexus uses multiple PostgreSQL schemas to separate platform concerns from domain modules
+- First namespace: `platform`
+
+## Planned PostgreSQL Schemas
+
+## `platform`
+
+Shared platform and security-boundary objects.
+
+- `platform.users`
+- `platform.revoked_tokens`
+- `platform.user_groups`
+- `platform.user_group_memberships`
+- `platform.tenants`
+
+This schema is the first extraction from `public` because it contains the tenancy boundary, authentication records, and access-control relationships used by every other module.
+
+## `public`
+
+For now, the remaining module tables can continue to live in `public` until each domain gets its own namespace strategy.
+
+## `census`
+
+Identity and education records.
+
+- `census.persons`
+- `census.identities`
+- `census.schools`
+- `census.school_years`
+- `census.school_calendars`
+- `census.school_enrollments`
+- `census.school_employments`
+- `census.school_employment_assignments`
+
+## `assets`
+
+Asset catalog, inventory, assignment, circulation, and repair records.
+
+- `assets.asset_manufacturers`
+- `assets.asset_types`
+- `assets.asset_models`
+- `assets.assets`
+- `assets.asset_assignments`
+- `assets.asset_circulations`
+- `assets.asset_repairs`
+
+## `locations`
+
+Place hierarchy and location typing records.
+
+- `locations.location_types`
+- `locations.locations`
+
+Initial examples:
+
+- `public.issues`
+- `public.projects`
+
+## Schema Pages
+
+Use these focused pages for module-level schema reference:
+
+- [Users](/dev/schema/users) (`platform`)
+- [Tenants](/dev/schema/tenants) (`platform`)
+- [Census](/dev/schema/census) (`census`)
+- [Locations](/dev/schema/locations) (`locations`)
+- [Assets](/dev/schema/assets) (`assets`)
+- [Work](/dev/schema/work)
+- [Service](/dev/schema/service)
+
+This page remains the schema hub and design reference. The lower snapshot section still reflects the current single-schema database state and has not yet been rewritten into namespace-qualified tables.
 
 ## alembic_version
 

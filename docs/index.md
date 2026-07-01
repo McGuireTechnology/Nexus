@@ -52,5 +52,6 @@ It replaces fragmented spreadsheets and disconnected systems with a modular plat
 
 - Product walkthrough: [Frontend Module Overview](/projects/frontend)
 - API and data model: [Backend Module Overview](/projects/backend)
+- Developer docs hub: [Dev Overview](/dev/)
 - Setup and run locally: [Getting Started](/guide/getting-started)
 - Security priorities: [Security Backlog](/backlog/security)

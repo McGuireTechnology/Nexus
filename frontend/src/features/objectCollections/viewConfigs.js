@@ -5,6 +5,42 @@ export function buildObjectCollectionViews({
   names,
   canManageAssetManufacturer,
 }) {
+  const issueView = ({
+    records: issueRecords,
+    title,
+    detailEyebrow = 'Issue',
+    emptyMessage = 'No issues yet.',
+  }) => ({
+    ariaLabel: title,
+    title,
+    eyebrow: 'Service module',
+    detailEyebrow,
+    records: issueRecords,
+    emptyMessage,
+    recordTitle: (issue) => issue.title,
+    recordMeta: (issue) => formatFieldName(issue.issue_type),
+    recordFields: (issue) => [
+      field('Project', issue.project_id ? names.projectName(issue.project_id) : '-'),
+      field('Status', formatFieldName(issue.status)),
+      field('Priority', formatFieldName(issue.priority)),
+      dateField('Opened', issue.opened_at),
+      dateField('Closed', issue.closed_at),
+    ],
+    detailFields: (issue) => [
+      field('Project', issue.project_id ? names.projectName(issue.project_id) : '-'),
+      field('Issue type', formatFieldName(issue.issue_type)),
+      field('Status', formatFieldName(issue.status)),
+      field('Priority', formatFieldName(issue.priority)),
+      field('Description', issue.description),
+      dateField('Opened', issue.opened_at),
+      dateField('Closed', issue.closed_at),
+      field('Tenant ID', issue.tenant_id),
+      field('ID', issue.id),
+    ],
+  })
+
+  const issuesByType = (issueType) => records.issues.filter((issue) => issue.issue_type === issueType)
+
   return {
     assetTypesView: {
       ariaLabel: 'Asset types',
@@ -85,7 +121,7 @@ export function buildObjectCollectionViews({
     assetRepairsView: {
       ariaLabel: 'Asset repairs',
       title: 'Repairs',
-      eyebrow: 'Assets module',
+      eyebrow: 'Service module',
       detailEyebrow: 'Asset repair',
       records: records.assetRepairs,
       emptyMessage: 'No repairs yet.',
@@ -107,9 +143,64 @@ export function buildObjectCollectionViews({
         dateField('Reported', repair.reported_at),
         dateField('Resolved', repair.resolved_at),
         field('Tenant ID', repair.tenant_id),
+        field('Issue ID', repair.issue_id),
         field('ID', repair.id),
       ],
     },
+    projectsView: {
+      ariaLabel: 'Projects',
+      title: 'Projects',
+      eyebrow: 'Projects module',
+      detailEyebrow: 'Project',
+      records: records.projects,
+      emptyMessage: 'No projects yet.',
+      recordTitle: (project) => project.name,
+      recordMeta: (project) => project.description || formatDate(project.created_at),
+      recordFields: (project) => [
+        field('Description', project.description),
+        dateField('Created', project.created_at),
+      ],
+      detailFields: (project) => [
+        field('Description', project.description),
+        dateField('Created', project.created_at),
+        field('Tenant ID', project.tenant_id),
+        field('ID', project.id),
+      ],
+    },
+    issuesView: issueView({
+      records: records.issues,
+      title: 'Issues',
+    }),
+    serviceRequestsView: issueView({
+      records: issuesByType('service_request'),
+      title: 'Service Requests',
+      detailEyebrow: 'Service request',
+      emptyMessage: 'No service requests yet.',
+    }),
+    knownProblemsView: issueView({
+      records: issuesByType('known_problem'),
+      title: 'Known Problems',
+      detailEyebrow: 'Known problem',
+      emptyMessage: 'No known problems yet.',
+    }),
+    incidentsView: issueView({
+      records: issuesByType('incident'),
+      title: 'Incidents',
+      detailEyebrow: 'Incident',
+      emptyMessage: 'No incidents yet.',
+    }),
+    changesView: issueView({
+      records: issuesByType('change'),
+      title: 'Changes',
+      detailEyebrow: 'Change',
+      emptyMessage: 'No changes yet.',
+    }),
+    postIncidentAnalysisView: issueView({
+      records: issuesByType('post_incident_analysis'),
+      title: 'Post-Incident Analysis',
+      detailEyebrow: 'Post-incident analysis',
+      emptyMessage: 'No post-incident analysis yet.',
+    }),
     locationsView: {
       ariaLabel: 'Locations',
       title: 'Locations',
@@ -282,32 +373,17 @@ export function buildObjectCollectionViews({
       ],
     },
     userGroupsView: {
-      ariaLabel: 'User groups',
-      title: 'User Groups',
+      ariaLabel: 'Groups',
+      title: 'Groups',
       eyebrow: 'Users module',
-      detailEyebrow: 'User group',
+      detailEyebrow: 'Group',
       records: records.userGroups,
-      emptyMessage: 'No user groups yet.',
+      emptyMessage: 'No groups yet.',
       recordTitle: (userGroup) => userGroup.name,
       recordMeta: (userGroup) => formatDate(userGroup.created_at),
       recordFields: (userGroup) => [
         dateField('Created', userGroup.created_at),
         field('ID', userGroup.id),
-      ],
-    },
-    userGroupMembershipsView: {
-      ariaLabel: 'User group memberships',
-      title: 'User Group Memberships',
-      eyebrow: 'Users module',
-      detailEyebrow: 'User group membership',
-      records: records.userGroupMemberships,
-      emptyMessage: 'No user group memberships yet.',
-      recordTitle: (membership) => names.userName(membership.user_id),
-      recordMeta: (membership) => names.userGroupName(membership.user_group_id),
-      recordFields: (membership) => [
-        field('Group', names.userGroupName(membership.user_group_id)),
-        dateField('Created', membership.created_at),
-        field('ID', membership.id),
       ],
     },
   }

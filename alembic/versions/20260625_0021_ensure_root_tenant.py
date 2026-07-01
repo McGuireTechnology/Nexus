@@ -1,4 +1,4 @@
-"""ensure root tenant
+"""ensure shared tenant
 
 Revision ID: 20260625_0021
 Revises: 20260625_0020
@@ -15,7 +15,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 ROOT_TENANT_ID = "00000000000000000000000000"
-ROOT_TENANT_NAME = "Root Tenant"
+ROOT_TENANT_NAME = "Shared Tenant"
 DEFAULT_TENANT_NAME = "Default Tenant"
 
 

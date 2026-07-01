@@ -26,9 +26,9 @@ export function createHttpClient({ onUnauthorized } = {}) {
     if (!response.ok) {
       const detail = formatErrorDetail(data.detail)
 
-      if (response.status === 401 && path !== '/auth/token' && path !== '/auth/signup') {
+      if (response.status === 401 && path !== '/me/signin' && path !== '/me/signup') {
         onUnauthorized?.(detail, {
-          suppressMessage: path === '/auth/me' && detail === 'Not authenticated.',
+          suppressMessage: path === '/me' && detail === 'Not authenticated.',
         })
       }
 

@@ -76,11 +76,11 @@ const token = ref('')
 const currentUser = ref(null)
 const tenants = ref([])
 const tenantScopeOptions = ref([])
-const canSelectAllTenants = ref(false)
 const selectedTenantFilter = ref('')
 const users = ref([])
 const userGroups = ref([])
-const userGroupMemberships = ref([])
+const projects = ref([])
+const issues = ref([])
 const assets = ref([])
 const assetModels = ref([])
 const assetManufacturers = ref([])
@@ -191,6 +191,11 @@ const assetTypeForm = reactive({
   endOfSupportLabel: '',
 })
 
+const projectForm = reactive({
+  name: '',
+  description: '',
+})
+
 const assetAssignmentForm = reactive({
   assetId: '',
   ownerType: 'location',
@@ -218,6 +223,17 @@ const assetRepairForm = reactive({
   status: 'open',
   reportedAt: '',
   resolvedAt: '',
+})
+
+const issueForm = reactive({
+  projectId: '',
+  issueType: 'service_request',
+  title: '',
+  description: '',
+  priority: 'normal',
+  status: 'open',
+  openedAt: '',
+  closedAt: '',
 })
 
 const identityForm = reactive({
@@ -275,11 +291,6 @@ const userGroupForm = reactive({
   name: '',
 })
 
-const userGroupMembershipForm = reactive({
-  userId: '',
-  userGroupId: '',
-})
-
 const isAuthenticated = computed(() => Boolean(currentUser.value))
 const normalizedMenuFilter = computed(() => menuFilter.value.trim().toLowerCase())
 const sidebarLabelsHidden = computed(() => isMobileViewport.value || isSidebarCollapsed.value)
@@ -292,9 +303,15 @@ function optionalObjectRouteParts(basePath, path = currentPath.value) {
 const isTenantsPage = computed(() => isOptionalObjectPath('/tenants', currentPath.value))
 const isAssetManufacturersPage = computed(() => isOptionalObjectPath('/asset-manufacturers', currentPath.value))
 const isAssetTypesPage = computed(() => isOptionalObjectPath('/asset-types', currentPath.value))
+const isProjectsPage = computed(() => isOptionalObjectPath('/projects', currentPath.value))
+const isIssuesPage = computed(() => isOptionalObjectPath('/issues', currentPath.value))
+const isServiceRequestsPage = computed(() => isOptionalObjectPath('/service-requests', currentPath.value))
+const isKnownProblemsPage = computed(() => isOptionalObjectPath('/known-problems', currentPath.value))
+const isIncidentsPage = computed(() => isOptionalObjectPath('/incidents', currentPath.value))
+const isChangesPage = computed(() => isOptionalObjectPath('/changes', currentPath.value))
+const isPostIncidentAnalysisPage = computed(() => isOptionalObjectPath('/post-incident-analysis', currentPath.value))
 const isUsersPage = computed(() => isOptionalObjectPath('/users', currentPath.value))
-const isUserGroupsPage = computed(() => isOptionalObjectPath('/user-groups', currentPath.value))
-const isUserGroupMembershipsPage = computed(() => isOptionalObjectPath('/user-group-memberships', currentPath.value))
+const isUserGroupsPage = computed(() => isOptionalObjectPath('/groups', currentPath.value))
 function assetsRouteParts(path = currentPath.value) {
   return parseAssetsRouteParts(path)
 }
@@ -332,9 +349,15 @@ const protectedRouteActive = computed(
     isTenantsPage.value ||
     isAssetTypesPage.value ||
     isAssetManufacturersPage.value ||
+    isProjectsPage.value ||
+    isIssuesPage.value ||
+    isServiceRequestsPage.value ||
+    isKnownProblemsPage.value ||
+    isIncidentsPage.value ||
+    isChangesPage.value ||
+    isPostIncidentAnalysisPage.value ||
     isUsersPage.value ||
     isUserGroupsPage.value ||
-    isUserGroupMembershipsPage.value ||
     isAssetsPage.value ||
     isAssetModelsPage.value ||
     isAssetAssignmentsPage.value ||
@@ -419,6 +442,68 @@ const groupedMenu = computed(() => {
           icon: ArrowRightLeft,
           active: isAssetCirculationsPage.value,
           path: '/asset-circulations',
+        },
+      ],
+    },
+    {
+      id: 'projects',
+      label: 'Projects',
+      icon: Layers,
+      direct: {
+        type: 'item',
+        label: 'Projects',
+        icon: Layers,
+        active: isProjectsPage.value,
+        path: '/projects',
+      },
+      items: [],
+    },
+    {
+      id: 'service',
+      label: 'Service',
+      icon: Wrench,
+      items: [
+        {
+          type: 'item',
+          label: 'Issues',
+          icon: ClipboardList,
+          active: isIssuesPage.value,
+          path: '/issues',
+        },
+        {
+          type: 'item',
+          label: 'Service Requests',
+          icon: ClipboardList,
+          active: isServiceRequestsPage.value,
+          path: '/service-requests',
+        },
+        {
+          type: 'item',
+          label: 'Known Problems',
+          icon: Tags,
+          active: isKnownProblemsPage.value,
+          path: '/known-problems',
+        },
+        {
+          type: 'item',
+          label: 'Incidents',
+          icon: Wrench,
+          active: isIncidentsPage.value,
+          path: '/incidents',
+        },
+        {
+          type: 'item',
+          label: 'Changes',
+          icon: ArrowRightLeft,
+          active: isChangesPage.value,
+          path: '/changes',
+        },
+        {
+          type: 'item',
+          label: 'Post-Incident Analysis',
+          icon: ClipboardList,
+          active: isPostIncidentAnalysisPage.value,
+          path: '/post-incident-analysis',
         },
         {
           type: 'item',
@@ -526,14 +611,7 @@ const groupedMenu = computed(() => {
           label: 'Groups',
           icon: Tags,
           active: isUserGroupsPage.value,
-          path: '/user-groups',
-        },
-        {
-          type: 'item',
-          label: 'Memberships',
-          icon: ClipboardList,
-          active: isUserGroupMembershipsPage.value,
-          path: '/user-group-memberships',
+          path: '/groups',
         },
       ],
     },
@@ -602,9 +680,81 @@ const flatMenuItems = computed(() =>
   }),
 )
 
+const issueRouteContext = computed(() => {
+  if (isKnownProblemsPage.value) {
+    return {
+      path: '/known-problems',
+      type: 'known_problem',
+      title: 'Add known problem',
+      buttonLabel: 'Add known problem',
+      description: 'Track a recurring or understood issue for service work.',
+      fixedType: true,
+    }
+  }
+
+  if (isIncidentsPage.value) {
+    return {
+      path: '/incidents',
+      type: 'incident',
+      title: 'Add incident',
+      buttonLabel: 'Add incident',
+      description: 'Capture an active or recently resolved service incident.',
+      fixedType: true,
+    }
+  }
+
+  if (isChangesPage.value) {
+    return {
+      path: '/changes',
+      type: 'change',
+      title: 'Add change',
+      buttonLabel: 'Add change',
+      description: 'Plan or track a service change request.',
+      fixedType: true,
+    }
+  }
+
+  if (isPostIncidentAnalysisPage.value) {
+    return {
+      path: '/post-incident-analysis',
+      type: 'post_incident_analysis',
+      title: 'Add post-incident analysis',
+      buttonLabel: 'Add analysis',
+      description: 'Record analysis work following an incident.',
+      fixedType: true,
+    }
+  }
+
+  if (isServiceRequestsPage.value) {
+    return {
+      path: '/service-requests',
+      type: 'service_request',
+      title: 'Add service request',
+      buttonLabel: 'Add service request',
+      description: 'Create a service request issue.',
+      fixedType: true,
+    }
+  }
+
+  if (isIssuesPage.value) {
+    return {
+      path: '/issues',
+      type: issueForm.issueType,
+      title: 'Add issue',
+      buttonLabel: 'Add issue',
+      description: 'Create an issue for the service workflow.',
+      fixedType: false,
+    }
+  }
+
+  return null
+})
+
 const addSheetTitle = computed(() => {
   if (isAssetManufacturersPage.value) return 'Add asset manufacturer'
   if (isAssetTypesPage.value) return 'Add asset type'
+  if (isProjectsPage.value) return 'Add project'
+  if (issueRouteContext.value) return issueRouteContext.value.title
   if (isTenantsPage.value) return 'Add tenant'
   if (isAssetModelsPage.value) return 'Add asset model'
   if (isAssetsPage.value) return 'Add asset'
@@ -621,8 +771,7 @@ const addSheetTitle = computed(() => {
   if (isSchoolEnrollmentsPage.value) return 'Add enrollment'
   if (isSchoolEmploymentsPage.value) return 'Add school employment'
   if (isSchoolEmploymentAssignmentsPage.value) return 'Add school employment assignment'
-  if (isUserGroupsPage.value) return 'Add user group'
-  if (isUserGroupMembershipsPage.value) return 'Add user group membership'
+  if (isUserGroupsPage.value) return 'Add group'
   return ''
 })
 
@@ -875,11 +1024,11 @@ function clearSessionState() {
   currentUser.value = null
   tenants.value = []
   tenantScopeOptions.value = []
-  canSelectAllTenants.value = false
   selectedTenantFilter.value = ''
   users.value = []
   userGroups.value = []
-  userGroupMemberships.value = []
+  projects.value = []
+  issues.value = []
   assets.value = []
   assetModels.value = []
   assetManufacturers.value = []
@@ -904,8 +1053,6 @@ function clearSessionState() {
   assetTypeForm.endOfSupportLabel = ''
   assetManufacturerForm.name = ''
   userGroupForm.name = ''
-  userGroupMembershipForm.userId = ''
-  userGroupMembershipForm.userGroupId = ''
 }
 
 function handleAuthFailure(detail, { suppressMessage = false } = {}) {
@@ -951,19 +1098,10 @@ function scopedAuthHeaders({ includeTenantFilter = true } = {}) {
 }
 
 const tenantFilterOptions = computed(() => {
-  const options = tenantScopeOptions.value.map((tenant) => ({
+  return tenantScopeOptions.value.map((tenant) => ({
     value: tenant.id,
     label: tenant.name,
   }))
-
-  if (canSelectAllTenants.value) {
-    options.unshift({
-      value: 'all',
-      label: 'All tenants',
-    })
-  }
-
-  return options
 })
 
 const selectedTenantFilterLabel = computed(() => {
@@ -1066,7 +1204,7 @@ function closeObjectDetail(basePath) {
 }
 
 function canManageAsset(asset) {
-  if (!currentUser.value || selectedTenantFilter.value === 'all') {
+  if (!currentUser.value || !selectedTenantFilter.value) {
     return false
   }
 
@@ -1075,15 +1213,15 @@ function canManageAsset(asset) {
 
 function activeWriteTenantId() {
   if (!currentUser.value) return ''
-  if (!selectedTenantFilter.value || selectedTenantFilter.value === 'all') {
-    return currentUser.value.tenant_id
+  if (!selectedTenantFilter.value) {
+    return ''
   }
 
   return selectedTenantFilter.value
 }
 
 function canManageAssetManufacturer(manufacturer) {
-  if (!currentUser.value || selectedTenantFilter.value === 'all') {
+  if (!currentUser.value || !selectedTenantFilter.value) {
     return false
   }
 
@@ -1091,7 +1229,7 @@ function canManageAssetManufacturer(manufacturer) {
 }
 
 function canManageAssetModel(assetModel) {
-  if (!currentUser.value || selectedTenantFilter.value === 'all') {
+  if (!currentUser.value || !selectedTenantFilter.value) {
     return false
   }
 
@@ -1171,6 +1309,14 @@ function locationName(locationId) {
   return locations.value.find((location) => location.id === locationId)?.name || locationId
 }
 
+function projectName(projectId) {
+  return projects.value.find((project) => project.id === projectId)?.name || projectId
+}
+
+function tenantName(tenantId) {
+  return tenants.value.find((tenant) => tenant.id === tenantId)?.name || tenantId
+}
+
 function storeSession(data) {
   token.value = data.access_token
   currentUser.value = data.user
@@ -1179,7 +1325,7 @@ function storeSession(data) {
 
 async function loadCurrentUser() {
   try {
-    currentUser.value = await request('/auth/me', {
+    currentUser.value = await request('/me', {
       headers: scopedAuthHeaders({ includeTenantFilter: false }),
     })
     await loadTenantScopeOptions()
@@ -1188,7 +1334,8 @@ async function loadCurrentUser() {
     await loadAssetManufacturers()
     await loadUsers()
     await loadUserGroups()
-    await loadUserGroupMemberships()
+    await loadProjects()
+    await loadIssues()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -1220,29 +1367,26 @@ async function loadCurrentUser() {
 async function loadTenantScopeOptions() {
   if (!currentUser.value) return
 
-  const data = await request('/auth/tenant-scope', {
+  const currentTenant = await request('/me/current-tenant', {
+    headers: scopedAuthHeaders({ includeTenantFilter: false }),
+  })
+  const data = await request('/me/tenants', {
     headers: scopedAuthHeaders({ includeTenantFilter: false }),
   })
 
-  tenantScopeOptions.value = data.tenants || []
-  canSelectAllTenants.value = Boolean(data.can_select_all)
+  tenantScopeOptions.value = data || []
 
   const tenantIds = new Set(tenantScopeOptions.value.map((tenant) => tenant.id))
 
   if (!selectedTenantFilter.value) {
-    if (tenantIds.has(currentUser.value.tenant_id)) {
-      selectedTenantFilter.value = currentUser.value.tenant_id
+    if (tenantIds.has(currentTenant.id)) {
+      selectedTenantFilter.value = currentTenant.id
     } else if (tenantScopeOptions.value.length > 0) {
       selectedTenantFilter.value = tenantScopeOptions.value[0].id
     }
   }
 
-  if (selectedTenantFilter.value === 'all' && !canSelectAllTenants.value) {
-    selectedTenantFilter.value = ''
-    return
-  }
-
-  if (selectedTenantFilter.value && selectedTenantFilter.value !== 'all' && !tenantIds.has(selectedTenantFilter.value)) {
+  if (selectedTenantFilter.value && !tenantIds.has(selectedTenantFilter.value)) {
     selectedTenantFilter.value = ''
   }
 }
@@ -1261,7 +1405,8 @@ async function handleTenantFilterChange(nextTenantFilter = selectedTenantFilter.
     await loadAssetManufacturers()
     await loadUsers()
     await loadUserGroups()
-    await loadUserGroupMemberships()
+    await loadProjects()
+    await loadIssues()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -1290,28 +1435,28 @@ async function loadUsers() {
   users.value = await request('/users', {
     headers: scopedAuthHeaders(),
   })
-
-  if (!userGroupMembershipForm.userId && users.value.length > 0) {
-    userGroupMembershipForm.userId = users.value[0].id
-  }
 }
 
 async function loadUserGroups() {
   if (!currentUser.value) return
 
-  userGroups.value = await request('/user-groups', {
+  userGroups.value = await request('/groups', {
     headers: scopedAuthHeaders(),
   })
-
-  if (!userGroupMembershipForm.userGroupId && userGroups.value.length > 0) {
-    userGroupMembershipForm.userGroupId = userGroups.value[0].id
-  }
 }
 
-async function loadUserGroupMemberships() {
+async function loadProjects() {
   if (!currentUser.value) return
 
-  userGroupMemberships.value = await request('/user-group-memberships', {
+  projects.value = await request('/projects', {
+    headers: scopedAuthHeaders(),
+  })
+}
+
+async function loadIssues() {
+  if (!currentUser.value) return
+
+  issues.value = await request('/issues', {
     headers: scopedAuthHeaders(),
   })
 }
@@ -1564,7 +1709,7 @@ async function signIn() {
     formData.set('username', signInForm.identifier)
     formData.set('password', signInForm.password)
 
-    const data = await request('/auth/token', {
+    const data = await request('/me/signin', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -1575,14 +1720,16 @@ async function signIn() {
     storeSession(data)
     signInForm.password = ''
     await loadTenantScopeOptions()
+        tenantName,
     await loadTenants()
     await loadUsers()
     await loadAssetTypes()
     await loadAssetManufacturers()
+    await loadProjects()
+    await loadIssues()
     await loadAssetModels()
     await loadAssets()
     await loadUserGroups()
-    await loadUserGroupMemberships()
     await loadAssetAssignments()
     await loadAssetCirculations()
     await loadAssetRepairs()
@@ -1608,7 +1755,7 @@ async function signUp() {
   setMessage('')
 
   try {
-    const data = await request('/auth/signup', {
+    const data = await request('/me/signup', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1624,7 +1771,8 @@ async function signUp() {
     await loadAssetManufacturers()
     await loadUsers()
     await loadUserGroups()
-    await loadUserGroupMemberships()
+    await loadProjects()
+    await loadIssues()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -1652,7 +1800,7 @@ async function signOut() {
   setMessage('')
 
   try {
-    await request('/auth/signout', { method: 'POST' })
+    await request('/me/signout', { method: 'POST' })
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1680,6 +1828,82 @@ async function createTenant() {
 
     tenantForm.name = ''
     await loadCurrentUser()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+function canManageTenantRecord(tenant) {
+  if (!currentUser.value || !selectedTenantFilter.value) {
+    return false
+  }
+
+  return tenant.id === activeWriteTenantId()
+}
+
+async function updateTenant(tenant) {
+  if (!tenant || !canManageTenantRecord(tenant)) {
+    setMessage('Select a specific tenant filter for the tenant you want to edit.')
+    return
+  }
+
+  const nextName = window.prompt('Tenant name', tenant.name)
+  if (nextName === null) return
+  const trimmedName = nextName.trim()
+  if (!trimmedName) {
+    setMessage('Tenant name is required.')
+    return
+  }
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const updatedTenant = await request(`/tenants/${tenant.id}`, {
+      method: 'PUT',
+      headers: {
+        ...scopedAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: trimmedName,
+      }),
+    })
+
+    tenants.value = tenants.value.map((item) => (item.id === updatedTenant.id ? updatedTenant : item))
+    await loadTenantScopeOptions()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function deleteTenant(tenant) {
+  if (!tenant || !canManageTenantRecord(tenant)) {
+    setMessage('Select a specific tenant filter for the tenant you want to delete.')
+    return
+  }
+
+  if (!window.confirm(`Delete ${tenant.name}?`)) {
+    return
+  }
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await request(`/tenants/${tenant.id}`, {
+      method: 'DELETE',
+      headers: scopedAuthHeaders(),
+    })
+
+    await loadCurrentUser()
+    if (isTenantsPage.value) {
+      pushPath('/tenants')
+    }
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1900,6 +2124,34 @@ async function deleteAssetManufacturer(manufacturerId) {
   }
 }
 
+async function createProject() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const createdProject = await request('/projects', {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: projectForm.name,
+        description: projectForm.description || null,
+      }),
+    })
+
+    projectForm.name = ''
+    projectForm.description = ''
+    await loadProjects()
+    issueForm.projectId = createdProject.id
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 async function createAssetType() {
   isLoading.value = true
   setMessage('')
@@ -2029,6 +2281,51 @@ async function createAssetRepair() {
     assetRepairForm.reportedAt = ''
     assetRepairForm.resolvedAt = ''
     await loadAssetRepairs()
+    await loadIssues()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createIssue() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const context = issueRouteContext.value
+    if (!context) return
+
+    await request(context.path, {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        project_id: issueForm.projectId || null,
+        issue_type: context.type,
+        title: issueForm.title,
+        description: issueForm.description || null,
+        status: issueForm.status,
+        priority: issueForm.priority,
+        opened_at: issueForm.openedAt || null,
+        closed_at: issueForm.closedAt || null,
+      }),
+    })
+
+    issueForm.title = ''
+    issueForm.description = ''
+    issueForm.projectId = ''
+    issueForm.status = 'open'
+    issueForm.priority = 'normal'
+    issueForm.openedAt = ''
+    issueForm.closedAt = ''
+    if (!context.fixedType) {
+      issueForm.issueType = 'service_request'
+    }
+    await loadIssues()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -2287,7 +2584,7 @@ async function createUserGroup() {
   setMessage('')
 
   try {
-    await request('/user-groups', {
+    await request('/groups', {
       method: 'POST',
       headers: {
         ...authHeaders(),
@@ -2300,34 +2597,6 @@ async function createUserGroup() {
 
     userGroupForm.name = ''
     await loadUserGroups()
-    if (!userGroupMembershipForm.userGroupId && userGroups.value.length > 0) {
-      userGroupMembershipForm.userGroupId = userGroups.value[0].id
-    }
-  } catch (error) {
-    setMessage(error.message)
-  } finally {
-    isLoading.value = false
-  }
-}
-
-async function createUserGroupMembership() {
-  isLoading.value = true
-  setMessage('')
-
-  try {
-    await request('/user-group-memberships', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        user_id: userGroupMembershipForm.userId,
-        user_group_id: userGroupMembershipForm.userGroupId,
-      }),
-    })
-
-    await loadUserGroupMemberships()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -2370,6 +2639,8 @@ const objectCollectionViews = computed(() => buildObjectCollectionViews({
     assetAssignments: assetAssignments.value,
     assetCirculations: assetCirculations.value,
     assetRepairs: assetRepairs.value,
+    projects: projects.value,
+    issues: issues.value,
     locations: locations.value,
     locationTypes: locationTypes.value,
     persons: persons.value,
@@ -2383,7 +2654,6 @@ const objectCollectionViews = computed(() => buildObjectCollectionViews({
     tenants: tenants.value,
     users: users.value,
     userGroups: userGroups.value,
-    userGroupMemberships: userGroupMemberships.value,
   },
   names: {
     assetName,
@@ -2393,6 +2663,8 @@ const objectCollectionViews = computed(() => buildObjectCollectionViews({
     schoolName,
     schoolYearName,
     schoolCalendarName,
+    projectName,
+    tenantName,
     userName,
     userGroupName,
   },
@@ -2404,6 +2676,21 @@ const assetManufacturersView = computed(() => objectCollectionViews.value.assetM
 const assetAssignmentsView = computed(() => objectCollectionViews.value.assetAssignmentsView)
 const assetCirculationsView = computed(() => objectCollectionViews.value.assetCirculationsView)
 const assetRepairsView = computed(() => objectCollectionViews.value.assetRepairsView)
+const projectsView = computed(() => objectCollectionViews.value.projectsView)
+const issuesView = computed(() => objectCollectionViews.value.issuesView)
+const serviceRequestsView = computed(() => objectCollectionViews.value.serviceRequestsView)
+const knownProblemsView = computed(() => objectCollectionViews.value.knownProblemsView)
+const incidentsView = computed(() => objectCollectionViews.value.incidentsView)
+const changesView = computed(() => objectCollectionViews.value.changesView)
+const postIncidentAnalysisView = computed(() => objectCollectionViews.value.postIncidentAnalysisView)
+const activeIssueView = computed(() => {
+  if (isServiceRequestsPage.value) return serviceRequestsView.value
+  if (isKnownProblemsPage.value) return knownProblemsView.value
+  if (isIncidentsPage.value) return incidentsView.value
+  if (isChangesPage.value) return changesView.value
+  if (isPostIncidentAnalysisPage.value) return postIncidentAnalysisView.value
+  return issuesView.value
+})
 const locationsView = computed(() => objectCollectionViews.value.locationsView)
 const locationTypesView = computed(() => objectCollectionViews.value.locationTypesView)
 const personsView = computed(() => objectCollectionViews.value.personsView)
@@ -2417,7 +2704,6 @@ const schoolEmploymentAssignmentsView = computed(() => objectCollectionViews.val
 const tenantsView = computed(() => objectCollectionViews.value.tenantsView)
 const usersView = computed(() => objectCollectionViews.value.usersView)
 const userGroupsView = computed(() => objectCollectionViews.value.userGroupsView)
-const userGroupMembershipsView = computed(() => objectCollectionViews.value.userGroupMembershipsView)
 
 watch([currentPath, assetModels, assets], () => {
   syncObjectFocusFromPath()
@@ -3016,12 +3302,14 @@ onUnmounted(() => {
                   <Button variant="outline" @click="pushPath('/asset-circulations')">
                     Circulations
                   </Button>
+                  <Button variant="outline" @click="pushPath('/projects')">Projects</Button>
+                  <Button variant="outline" @click="pushPath('/issues')">Issues</Button>
                   <Button variant="outline" @click="pushPath('/asset-repairs')">Repairs</Button>
                   <Button variant="outline" @click="pushPath('/locations')">Locations</Button>
                   <Button variant="outline" @click="pushPath('/persons')">Census</Button>
                   <Button variant="outline" @click="pushPath('/schools')">Census Edu</Button>
                   <Button variant="outline" @click="pushPath('/users')">Users</Button>
-                  <Button variant="outline" @click="pushPath('/user-groups')">User groups</Button>
+                  <Button variant="outline" @click="pushPath('/groups')">Groups</Button>
                 </CardFooter>
               </Card>
 
@@ -3057,7 +3345,7 @@ onUnmounted(() => {
                     <p class="eyebrow">Users module</p>
                     <CardTitle>{{ userGroups.length }}</CardTitle>
                     <CardDescription>
-                      Reusable user groups available from the user groups page.
+                      Reusable groups available from the groups page.
                     </CardDescription>
                   </CardHeader>
                 </Card>
@@ -3088,9 +3376,25 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Assets module</p>
+                    <p class="eyebrow">Projects module</p>
+                    <CardTitle>{{ projects.length }}</CardTitle>
+                    <CardDescription>Projects organizing issue work.</CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Service module</p>
+                    <CardTitle>{{ issues.length }}</CardTitle>
+                    <CardDescription>Issues tracked across service workflows.</CardDescription>
+                  </CardHeader>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Service module</p>
                     <CardTitle>{{ assetRepairs.length }}</CardTitle>
-                    <CardDescription>Repair records tracked across assets.</CardDescription>
+                    <CardDescription>Repair requests tied to tracked assets.</CardDescription>
                   </CardHeader>
                 </Card>
 
@@ -4010,6 +4314,143 @@ onUnmounted(() => {
           </ObjectCollectionView>
 
           <ObjectCollectionView
+            v-else-if="isProjectsPage"
+            v-bind="projectsView"
+            :focused-record="focusedObject(projects, '/projects')"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail('/projects', record)"
+            @close-detail="closeObjectDetail('/projects')"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>Add project</CardTitle>
+                  <CardDescription>Create a project to organize related issue work.</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createProject)">
+                    <Label>
+                      Name
+                      <Input v-model="projectForm.name" autocomplete="off" maxlength="160" required />
+                    </Label>
+
+                    <Label>
+                      Description
+                      <Input v-model="projectForm.description" autocomplete="off" maxlength="2000" />
+                    </Label>
+
+                    <Button :disabled="isLoading || !projectForm.name.trim()" type="submit">
+                      Add project
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </template>
+          </ObjectCollectionView>
+
+          <ObjectCollectionView
+            v-else-if="issueRouteContext"
+            v-bind="activeIssueView"
+            :focused-record="focusedObject(activeIssueView.records, issueRouteContext.path)"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @add="openAddSheet"
+            @open-record="(record) => openObjectDetail(issueRouteContext.path, record)"
+            @close-detail="closeObjectDetail(issueRouteContext.path)"
+            @resize-start="startObjectSplitDrag"
+          >
+            <template #before>
+              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
+                <CardHeader class="add-sheet-header">
+                  <CardTitle>{{ issueRouteContext.title }}</CardTitle>
+                  <CardDescription>{{ issueRouteContext.description }}</CardDescription>
+                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
+                    ×
+                  </button>
+                </CardHeader>
+                <CardContent>
+                  <form class="management-form management-form--identity" @submit.prevent="submitAddSheet(createIssue)">
+                    <Label>
+                      Project
+                      <select v-model="issueForm.projectId" class="select-control">
+                        <option value="">No project</option>
+                        <option v-for="project in projects" :key="project.id" :value="project.id">
+                          {{ project.name }}
+                        </option>
+                      </select>
+                    </Label>
+
+                    <Label v-if="!issueRouteContext.fixedType">
+                      Type
+                      <select v-model="issueForm.issueType" class="select-control" required>
+                        <option value="service_request">Service request</option>
+                        <option value="known_problem">Known problem</option>
+                        <option value="incident">Incident</option>
+                        <option value="change">Change</option>
+                        <option value="post_incident_analysis">Post-incident analysis</option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Title
+                      <Input v-model="issueForm.title" autocomplete="off" maxlength="160" required />
+                    </Label>
+
+                    <Label>
+                      Priority
+                      <select v-model="issueForm.priority" class="select-control" required>
+                        <option value="low">Low</option>
+                        <option value="normal">Normal</option>
+                        <option value="high">High</option>
+                        <option value="critical">Critical</option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Status
+                      <select v-model="issueForm.status" class="select-control" required>
+                        <option value="open">Open</option>
+                        <option value="in_progress">In progress</option>
+                        <option value="resolved">Resolved</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </Label>
+
+                    <Label>
+                      Opened
+                      <Input v-model="issueForm.openedAt" type="datetime-local" />
+                    </Label>
+
+                    <Label>
+                      Closed
+                      <Input
+                        v-model="issueForm.closedAt"
+                        type="datetime-local"
+                        :disabled="issueForm.status !== 'resolved'"
+                      />
+                    </Label>
+
+                    <Label>
+                      Description
+                      <Input v-model="issueForm.description" autocomplete="off" maxlength="2000" />
+                    </Label>
+
+                    <Button :disabled="isLoading || !issueForm.title.trim()" type="submit">
+                      {{ issueRouteContext.buttonLabel }}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </template>
+          </ObjectCollectionView>
+
+          <ObjectCollectionView
             v-else-if="isAssetRepairsPage"
             v-bind="assetRepairsView"
             :focused-record="focusedObject(assetRepairs, '/asset-repairs')"
@@ -4714,6 +5155,56 @@ onUnmounted(() => {
                 </CardHeader>
               </Card>
             </template>
+
+            <template #record-actions="{ record }">
+              <button
+                v-if="canManageTenantRecord(record)"
+                class="object-edit-button"
+                type="button"
+                aria-label="Edit tenant"
+                title="Edit"
+                :disabled="isLoading"
+                @click.stop="updateTenant(record)"
+              >
+                <Pencil class="object-edit-button__icon" />
+              </button>
+              <button
+                v-if="canManageTenantRecord(record)"
+                class="object-edit-button"
+                type="button"
+                aria-label="Delete tenant"
+                title="Delete"
+                :disabled="isLoading"
+                @click.stop="deleteTenant(record)"
+              >
+                <Trash2 class="object-edit-button__icon" />
+              </button>
+            </template>
+
+            <template #detail-actions="{ record }">
+              <button
+                v-if="canManageTenantRecord(record)"
+                class="detail-pane-action"
+                type="button"
+                aria-label="Edit tenant"
+                title="Edit"
+                :disabled="isLoading"
+                @click="updateTenant(record)"
+              >
+                <Pencil class="detail-pane-action-icon" />
+              </button>
+              <button
+                v-if="canManageTenantRecord(record)"
+                class="detail-pane-action"
+                type="button"
+                aria-label="Delete tenant"
+                title="Delete"
+                :disabled="isLoading"
+                @click="deleteTenant(record)"
+              >
+                <Trash2 class="detail-pane-action-icon" />
+              </button>
+            </template>
           </ObjectCollectionView>
 
           <ObjectCollectionView
@@ -4737,8 +5228,8 @@ onUnmounted(() => {
                   </CardDescription>
                 </CardHeader>
                 <CardFooter>
-                  <Button variant="outline" @click="pushPath('/user-groups')">
-                    Manage user groups
+                  <Button variant="outline" @click="pushPath('/groups')">
+                    Manage groups
                   </Button>
                   <Button :disabled="isLoading" variant="outline" @click="loadUsers">
                     Refresh users
@@ -4751,19 +5242,19 @@ onUnmounted(() => {
           <ObjectCollectionView
             v-else-if="isUserGroupsPage"
             v-bind="userGroupsView"
-            :focused-record="focusedObject(userGroups, '/user-groups')"
+            :focused-record="focusedObject(userGroups, '/groups')"
             :is-resizing="isDraggingObjectSplit"
             :split-style="objectDetailSplitStyle"
             @add="openAddSheet"
-            @open-record="(record) => openObjectDetail('/user-groups', record)"
-            @close-detail="closeObjectDetail('/user-groups')"
+            @open-record="(record) => openObjectDetail('/groups', record)"
+            @close-detail="closeObjectDetail('/groups')"
             @resize-start="startObjectSplitDrag"
           >
             <template #before>
               <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
                 <CardHeader class="add-sheet-header">
-                  <CardTitle>Add user group</CardTitle>
-                  <CardDescription>Create a reusable user group object.</CardDescription>
+                  <CardTitle>Add group</CardTitle>
+                  <CardDescription>Create a reusable group object.</CardDescription>
                   <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
                     ×
                   </button>
@@ -4776,72 +5267,6 @@ onUnmounted(() => {
                     </Label>
 
                     <Button :disabled="isLoading" type="submit">Add group</Button>
-                  </form>
-                </CardContent>
-              </Card>
-            </template>
-            <template #detail-related>
-              <Button variant="outline" @click="pushPath('/user-group-memberships')">
-                Manage memberships
-              </Button>
-            </template>
-          </ObjectCollectionView>
-
-          <ObjectCollectionView
-            v-else-if="isUserGroupMembershipsPage"
-            v-bind="userGroupMembershipsView"
-            :focused-record="focusedObject(userGroupMemberships, '/user-group-memberships')"
-            :is-resizing="isDraggingObjectSplit"
-            :split-style="objectDetailSplitStyle"
-            @add="openAddSheet"
-            @open-record="(record) => openObjectDetail('/user-group-memberships', record)"
-            @close-detail="closeObjectDetail('/user-group-memberships')"
-            @resize-start="startObjectSplitDrag"
-          >
-            <template #before>
-              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
-                <CardHeader class="add-sheet-header">
-                  <CardTitle>Add user group membership</CardTitle>
-                  <CardDescription>Assign a user account to a user group.</CardDescription>
-                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
-                    ×
-                  </button>
-                </CardHeader>
-                <CardContent>
-                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createUserGroupMembership)">
-                    <Label>
-                      User
-                      <select
-                        v-model="userGroupMembershipForm.userId"
-                        class="select-control"
-                        required
-                        :disabled="users.length === 0"
-                      >
-                        <option value="" disabled>Select a user</option>
-                        <option v-for="user in users" :key="user.id" :value="user.id">
-                          {{ user.username }}
-                        </option>
-                      </select>
-                    </Label>
-
-                    <Label>
-                      User group
-                      <select
-                        v-model="userGroupMembershipForm.userGroupId"
-                        class="select-control"
-                        required
-                        :disabled="userGroups.length === 0"
-                      >
-                        <option value="" disabled>Select a user group</option>
-                        <option v-for="userGroup in userGroups" :key="userGroup.id" :value="userGroup.id">
-                          {{ userGroup.name }}
-                        </option>
-                      </select>
-                    </Label>
-
-                    <Button :disabled="isLoading || users.length === 0 || userGroups.length === 0" type="submit">
-                      Add membership
-                    </Button>
                   </form>
                 </CardContent>
               </Card>

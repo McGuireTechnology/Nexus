@@ -53,7 +53,13 @@ The frontend includes authenticated asset assignment flows at `/asset-assignment
 
 The frontend includes authenticated asset circulation flows at `/asset-circulations`. Circulations record events such as issuing an asset to a person, returning it, moving or receiving it into a location, and physical location confirmations.
 
-The frontend includes authenticated asset repair flows at `/asset-repairs`. Repairs track repair title, description, status, priority, location, reported date, and resolved date.
+## Service Management
+
+Projects is a Nexus module. The frontend includes authenticated project listing and creation flows at `/projects`. Technology Service and Maintenance Service appear as shared service projects seeded by the backend.
+
+Service is a Nexus module. The frontend includes authenticated parent issue flows at `/issues`, service request flows at `/service-requests`, known problem flows at `/known-problems`, incident flows at `/incidents`, change flows at `/changes`, post-incident analysis flows at `/post-incident-analysis`, and asset repair subtype flows at `/asset-repairs`.
+
+Parent issue pages share the same master/detail workspace and add-sheet flow. Issues collect project, title, subtype, status, priority, opened date, closed date, and description. Repairs track repair title, description, status, priority, location, reported date, and resolved date while also appearing in the parent Issues workspace.
 
 ## Location Management
 
