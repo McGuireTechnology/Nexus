@@ -31,6 +31,7 @@ import {
 import AuthPanel from '@/components/AuthPanel.vue'
 import ObjectCollectionView from '@/components/ObjectCollectionView.vue'
 import { useSplitPanel } from '@/application/useSplitPanel'
+import { createApiSuite } from '@/infrastructure/apiSuite'
 import { APP_VERSION, DOCS_URL, IS_LOCAL_DEV, createHttpClient } from '@/infrastructure/http'
 import { buildObjectCollectionViews } from '@/features/objectCollections/viewConfigs'
 import { formatDate, formatFieldName } from '@/shared/formatters'
@@ -77,10 +78,29 @@ const currentUser = ref(null)
 const tenants = ref([])
 const tenantScopeOptions = ref([])
 const selectedTenantFilter = ref('')
+const selectedProjectFilter = ref('')
+const selectedSchoolFilter = ref('')
+const selectedSchoolYearFilter = ref('')
+const selectedSchoolCalendarFilter = ref('')
 const users = ref([])
 const userGroups = ref([])
 const projects = ref([])
 const issues = ref([])
+const configurationItems = ref([])
+const contacts = ref([])
+const issueTypes = ref([])
+const issueStatuses = ref([])
+const issuePriorities = ref([])
+const issueWorkflows = ref([])
+const issueWorkflowStatuses = ref([])
+const issueWorkflowTransitions = ref([])
+const issueLinkTypes = ref([])
+const issueFields = ref([])
+const issueScreens = ref([])
+const issueScreenFields = ref([])
+const schoolGradeLevels = ref([])
+const employmentAssignmentTypes = ref([])
+const currentUserSessions = ref([])
 const assets = ref([])
 const assetModels = ref([])
 const assetManufacturers = ref([])
@@ -337,6 +357,69 @@ const isSchoolEmploymentsPage = computed(() => isOptionalObjectPath('/school-emp
 const isSchoolEmploymentAssignmentsPage = computed(() => isOptionalObjectPath('/school-employment-assignments', currentPath.value))
 const isLocationsPage = computed(() => isOptionalObjectPath('/locations', currentPath.value))
 const isLocationTypesPage = computed(() => isOptionalObjectPath('/location-types', currentPath.value))
+const moduleSupportPages = computed(() => [
+  {
+    path: '/configuration-items',
+    title: 'Configuration Items',
+    label: 'Configuration Items',
+    records: configurationItems.value,
+    module: 'Configurations',
+  },
+  {
+    path: '/contacts',
+    title: 'Contacts',
+    label: 'Contacts',
+    records: contacts.value,
+    module: 'Census',
+  },
+  { path: '/issue-types', title: 'Issue Types', label: 'Issue Types', records: issueTypes.value, module: 'Service' },
+  { path: '/issue-statuses', title: 'Issue Statuses', label: 'Issue Statuses', records: issueStatuses.value, module: 'Service' },
+  { path: '/issue-priorities', title: 'Issue Priorities', label: 'Issue Priorities', records: issuePriorities.value, module: 'Service' },
+  { path: '/issue-workflows', title: 'Issue Workflows', label: 'Issue Workflows', records: issueWorkflows.value, module: 'Service' },
+  {
+    path: '/issue-workflow-statuses',
+    title: 'Workflow Statuses',
+    label: 'Workflow Statuses',
+    records: issueWorkflowStatuses.value,
+    module: 'Service',
+  },
+  {
+    path: '/issue-workflow-transitions',
+    title: 'Workflow Transitions',
+    label: 'Workflow Transitions',
+    records: issueWorkflowTransitions.value,
+    module: 'Service',
+  },
+  { path: '/issue-link-types', title: 'Issue Link Types', label: 'Link Types', records: issueLinkTypes.value, module: 'Service' },
+  { path: '/issue-fields', title: 'Issue Fields', label: 'Fields', records: issueFields.value, module: 'Service' },
+  { path: '/issue-screens', title: 'Issue Screens', label: 'Screens', records: issueScreens.value, module: 'Service' },
+  { path: '/issue-screen-fields', title: 'Issue Screen Fields', label: 'Screen Fields', records: issueScreenFields.value, module: 'Service' },
+  {
+    path: '/school-grade-levels',
+    title: 'School Grade Levels',
+    label: 'Grade Levels',
+    records: schoolGradeLevels.value,
+    module: 'Education',
+  },
+  {
+    path: '/employment-assignment-types',
+    title: 'Employment Assignment Types',
+    label: 'Assignment Types',
+    records: employmentAssignmentTypes.value,
+    module: 'Education',
+  },
+  {
+    path: '/me/sessions',
+    title: 'Sessions',
+    label: 'Sessions',
+    records: currentUserSessions.value,
+    module: 'Account',
+    includeTenantFilter: false,
+  },
+])
+const activeModuleSupportPage = computed(() =>
+  moduleSupportPages.value.find((page) => isOptionalObjectPath(page.path, currentPath.value)),
+)
 const selectedAssetModel = computed(() =>
   assetModels.value.find((assetModel) => assetModel.id === assetForm.modelId),
 )
@@ -372,7 +455,8 @@ const protectedRouteActive = computed(
     isSchoolEmploymentsPage.value ||
     isSchoolEmploymentAssignmentsPage.value ||
     isLocationsPage.value ||
-    isLocationTypesPage.value,
+    isLocationTypesPage.value ||
+    Boolean(activeModuleSupportPage.value),
 )
 
 function menuMatches(label) {
@@ -381,6 +465,18 @@ function menuMatches(label) {
   }
 
   return label.toLowerCase().includes(normalizedMenuFilter.value)
+}
+
+function moduleSupportMenuItems(module, icon = ClipboardList) {
+  return moduleSupportPages.value
+    .filter((page) => page.module === module)
+    .map((page) => ({
+      type: 'item',
+      label: page.label,
+      icon,
+      active: activeModuleSupportPage.value?.path === page.path,
+      path: page.path,
+    }))
 }
 
 const showDesktopGroupedMenu = computed(
@@ -446,19 +542,6 @@ const groupedMenu = computed(() => {
       ],
     },
     {
-      id: 'projects',
-      label: 'Projects',
-      icon: Layers,
-      direct: {
-        type: 'item',
-        label: 'Projects',
-        icon: Layers,
-        active: isProjectsPage.value,
-        path: '/projects',
-      },
-      items: [],
-    },
-    {
       id: 'service',
       label: 'Service',
       icon: Wrench,
@@ -512,7 +595,14 @@ const groupedMenu = computed(() => {
           active: isAssetRepairsPage.value,
           path: '/asset-repairs',
         },
+        ...moduleSupportMenuItems('Service', ClipboardList),
       ],
+    },
+    {
+      id: 'configurations',
+      label: 'Configurations',
+      icon: Layers,
+      items: moduleSupportMenuItems('Configurations', Layers),
     },
     {
       id: 'locations',
@@ -554,29 +644,14 @@ const groupedMenu = computed(() => {
           active: isIdentitiesPage.value,
           path: '/identities',
         },
+        ...moduleSupportMenuItems('Census', IdCard),
       ],
-      eduItems: [
-        {
-          type: 'item',
-          label: 'Schools',
-          icon: Building2,
-          active: isSchoolsPage.value,
-          path: '/schools',
-        },
-        {
-          type: 'item',
-          label: 'Years',
-          icon: CalendarRange,
-          active: isSchoolYearsPage.value,
-          path: '/school-years',
-        },
-        {
-          type: 'item',
-          label: 'Calendars',
-          icon: CalendarDays,
-          active: isSchoolCalendarsPage.value,
-          path: '/school-calendars',
-        },
+    },
+    {
+      id: 'education',
+      label: 'Education',
+      icon: BookOpen,
+      items: [
         {
           type: 'item',
           label: 'Enrollments',
@@ -598,6 +673,7 @@ const groupedMenu = computed(() => {
           active: isSchoolEmploymentAssignmentsPage.value,
           path: '/school-employment-assignments',
         },
+        ...moduleSupportMenuItems('Education', BookOpen),
       ],
     },
     {
@@ -630,40 +706,16 @@ const groupedMenu = computed(() => {
         }
       }
 
-      if (group.id !== 'census') {
-        const visibleItems =
-          menuMatches(group.label) || !normalizedMenuFilter.value
-            ? group.items.filter((item) => item.type === 'item')
-            : group.items.filter((item) => item.type === 'item' && menuMatches(item.label))
-
-        return {
-          ...group,
-          items: visibleItems,
-          active: visibleItems.some((item) => item.active),
-        }
-      }
-
-      const baseItems =
+      const visibleItems =
         menuMatches(group.label) || !normalizedMenuFilter.value
-          ? group.items
-          : group.items.filter((item) => menuMatches(item.label))
-      const eduItems =
-        menuMatches('Census EDU') || menuMatches(group.label) || !normalizedMenuFilter.value
-          ? group.eduItems
-          : group.eduItems.filter((item) => menuMatches(item.label))
-
-      const combinedItems = [...baseItems]
-
-      if (eduItems.length > 0) {
-        combinedItems.push({ type: 'header', label: 'Census EDU' })
-        combinedItems.push(...eduItems)
-      }
+          ? group.items.filter((item) => item.type === 'item')
+          : group.items.filter((item) => item.type === 'item' && menuMatches(item.label))
 
       return {
         ...group,
-        items: combinedItems,
-        active: [...baseItems, ...eduItems].some((item) => item.active),
-        hidden: combinedItems.length === 0,
+        items: visibleItems,
+        active: visibleItems.some((item) => item.active),
+        hidden: visibleItems.length === 0,
       }
     })
     .filter((group) => !group.hidden)
@@ -1025,10 +1077,29 @@ function clearSessionState() {
   tenants.value = []
   tenantScopeOptions.value = []
   selectedTenantFilter.value = ''
+  selectedProjectFilter.value = ''
+  selectedSchoolFilter.value = ''
+  selectedSchoolYearFilter.value = ''
+  selectedSchoolCalendarFilter.value = ''
   users.value = []
   userGroups.value = []
   projects.value = []
   issues.value = []
+  configurationItems.value = []
+  contacts.value = []
+  issueTypes.value = []
+  issueStatuses.value = []
+  issuePriorities.value = []
+  issueWorkflows.value = []
+  issueWorkflowStatuses.value = []
+  issueWorkflowTransitions.value = []
+  issueLinkTypes.value = []
+  issueFields.value = []
+  issueScreens.value = []
+  issueScreenFields.value = []
+  schoolGradeLevels.value = []
+  employmentAssignmentTypes.value = []
+  currentUserSessions.value = []
   assets.value = []
   assetModels.value = []
   assetManufacturers.value = []
@@ -1097,6 +1168,11 @@ function scopedAuthHeaders({ includeTenantFilter = true } = {}) {
   return headers
 }
 
+const api = createApiSuite(request, {
+  authHeaders,
+  scopedAuthHeaders,
+})
+
 const tenantFilterOptions = computed(() => {
   return tenantScopeOptions.value.map((tenant) => ({
     value: tenant.id,
@@ -1107,6 +1183,116 @@ const tenantFilterOptions = computed(() => {
 const selectedTenantFilterLabel = computed(() => {
   return tenantFilterOptions.value.find((option) => option.value === selectedTenantFilter.value)?.label || 'Tenant scope'
 })
+
+const projectFilterOptions = computed(() =>
+  projects.value.map((project) => ({
+    value: project.id,
+    label: project.name,
+  })),
+)
+
+const selectedProjectFilterLabel = computed(() => {
+  return projectFilterOptions.value.find((option) => option.value === selectedProjectFilter.value)?.label || 'Project'
+})
+
+const schoolFilterOptions = computed(() =>
+  schools.value.map((school) => ({
+    value: school.id,
+    label: school.name,
+  })),
+)
+
+const selectedSchoolFilterLabel = computed(() => {
+  return schoolFilterOptions.value.find((option) => option.value === selectedSchoolFilter.value)?.label || 'School'
+})
+
+const schoolYearFilterOptions = computed(() =>
+  schoolYears.value.map((schoolYear) => ({
+    value: schoolYear.id,
+    label: schoolYear.name,
+  })),
+)
+
+const selectedSchoolYearFilterLabel = computed(() => {
+  return schoolYearFilterOptions.value.find((option) => option.value === selectedSchoolYearFilter.value)?.label || 'School year'
+})
+
+const schoolCalendarFilterOptions = computed(() =>
+  schoolCalendars.value.map((schoolCalendar) => ({
+    value: schoolCalendar.id,
+    label: schoolCalendar.name,
+  })),
+)
+
+const selectedSchoolCalendarFilterLabel = computed(() => {
+  return (
+    schoolCalendarFilterOptions.value.find((option) => option.value === selectedSchoolCalendarFilter.value)?.label ||
+    'Calendar'
+  )
+})
+
+const contextSummary = computed(() => {
+  const values = [
+    selectedTenantFilterLabel.value,
+    selectedProjectFilter.value ? selectedProjectFilterLabel.value : '',
+    selectedSchoolFilter.value ? selectedSchoolFilterLabel.value : '',
+  ].filter(Boolean)
+
+  return values.length > 0 ? values.join(' / ') : 'Choose scope'
+})
+
+const contextMenuSections = computed(() => [
+  {
+    id: 'tenants',
+    label: 'Tenants',
+    manageLabel: 'Manage tenants',
+    managePath: '/tenants',
+    manageActive: isTenantsPage.value,
+    options: tenantFilterOptions.value,
+    selectedValue: selectedTenantFilter.value,
+    onSelect: handleTenantFilterChange,
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    manageLabel: 'Manage projects',
+    managePath: '/projects',
+    manageActive: isProjectsPage.value,
+    options: projectFilterOptions.value,
+    selectedValue: selectedProjectFilter.value,
+    onSelect: handleProjectFilterChange,
+  },
+  {
+    id: 'schools',
+    label: 'Schools',
+    manageLabel: 'Manage schools',
+    managePath: '/schools',
+    manageActive: isSchoolsPage.value,
+    options: schoolFilterOptions.value,
+    selectedValue: selectedSchoolFilter.value,
+    onSelect: handleSchoolFilterChange,
+  },
+  {
+    id: 'school-years',
+    label: 'School Years',
+    manageLabel: 'Manage years',
+    managePath: '/school-years',
+    manageActive: isSchoolYearsPage.value,
+    options: schoolYearFilterOptions.value,
+    selectedValue: selectedSchoolYearFilter.value,
+    onSelect: handleSchoolYearFilterChange,
+  },
+  {
+    id: 'school-calendars',
+    label: 'Calendars',
+    manageLabel: 'Manage calendars',
+    managePath: '/school-calendars',
+    manageActive: isSchoolCalendarsPage.value,
+    options: schoolCalendarFilterOptions.value,
+    selectedValue: selectedSchoolCalendarFilter.value,
+    onSelect: handleSchoolCalendarFilterChange,
+  },
+])
 
 function assetModelName(modelId) {
   return assetModels.value.find((assetModel) => assetModel.id === modelId)?.name || modelId
@@ -1325,17 +1511,16 @@ function storeSession(data) {
 
 async function loadCurrentUser() {
   try {
-    currentUser.value = await request('/me', {
-      headers: scopedAuthHeaders({ includeTenantFilter: false }),
-    })
+    currentUser.value = await api.me.read()
     await loadTenantScopeOptions()
     await loadTenants()
     await loadAssetTypes()
     await loadAssetManufacturers()
     await loadUsers()
     await loadUserGroups()
-    await loadProjects()
+    await loadScopeFilterOptions()
     await loadIssues()
+    await loadApiSuiteCollections()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -1343,9 +1528,6 @@ async function loadCurrentUser() {
     await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
-    await loadSchools()
-    await loadSchoolYears()
-    await loadSchoolCalendars()
     await loadSchoolEnrollments()
     await loadSchoolEmployments()
     await loadSchoolEmploymentAssignments()
@@ -1367,12 +1549,8 @@ async function loadCurrentUser() {
 async function loadTenantScopeOptions() {
   if (!currentUser.value) return
 
-  const currentTenant = await request('/me/current-tenant', {
-    headers: scopedAuthHeaders({ includeTenantFilter: false }),
-  })
-  const data = await request('/me/tenants', {
-    headers: scopedAuthHeaders({ includeTenantFilter: false }),
-  })
+  const currentTenant = await api.me.currentTenant()
+  const data = await api.me.tenants()
 
   tenantScopeOptions.value = data || []
 
@@ -1391,6 +1569,86 @@ async function loadTenantScopeOptions() {
   }
 }
 
+async function readOptionalCurrent(loader) {
+  try {
+    return await loader()
+  } catch (error) {
+    if (/not found/i.test(error.message || '')) return null
+    throw error
+  }
+}
+
+async function loadProjectFilterOptions() {
+  if (!currentUser.value) return
+
+  projects.value = await api.me.projects()
+  const currentProject = await readOptionalCurrent(api.me.currentProject)
+  const projectIds = new Set(projects.value.map((project) => project.id))
+
+  selectedProjectFilter.value = currentProject?.id && projectIds.has(currentProject.id)
+    ? currentProject.id
+    : projects.value[0]?.id || ''
+  if (!issueForm.projectId) {
+    issueForm.projectId = selectedProjectFilter.value
+  }
+}
+
+async function loadSchoolFilterOptions() {
+  if (!currentUser.value) return
+
+  schools.value = await api.me.schools()
+  const currentSchool = await readOptionalCurrent(api.me.currentSchool)
+  const schoolIds = new Set(schools.value.map((school) => school.id))
+
+  selectedSchoolFilter.value = currentSchool?.id && schoolIds.has(currentSchool.id)
+    ? currentSchool.id
+    : schools.value[0]?.id || ''
+  if (!schoolCalendarForm.schoolId) {
+    schoolCalendarForm.schoolId = selectedSchoolFilter.value
+  }
+  if (!schoolEmploymentAssignmentForm.schoolId) {
+    schoolEmploymentAssignmentForm.schoolId = selectedSchoolFilter.value
+  }
+}
+
+async function loadSchoolYearFilterOptions() {
+  if (!currentUser.value) return
+
+  schoolYears.value = await api.me.schoolYears()
+  const currentSchoolYear = await readOptionalCurrent(api.me.currentSchoolYear)
+  const schoolYearIds = new Set(schoolYears.value.map((schoolYear) => schoolYear.id))
+
+  selectedSchoolYearFilter.value = currentSchoolYear?.id && schoolYearIds.has(currentSchoolYear.id)
+    ? currentSchoolYear.id
+    : schoolYears.value[0]?.id || ''
+  if (!schoolCalendarForm.calendarId) {
+    schoolCalendarForm.calendarId = selectedSchoolYearFilter.value
+  }
+}
+
+async function loadSchoolCalendarFilterOptions() {
+  if (!currentUser.value) return
+
+  schoolCalendars.value = await api.me.schoolCalendars()
+  const currentSchoolCalendar = await readOptionalCurrent(api.me.currentSchoolCalendar)
+  const schoolCalendarIds = new Set(schoolCalendars.value.map((schoolCalendar) => schoolCalendar.id))
+
+  selectedSchoolCalendarFilter.value =
+    currentSchoolCalendar?.id && schoolCalendarIds.has(currentSchoolCalendar.id)
+      ? currentSchoolCalendar.id
+      : schoolCalendars.value[0]?.id || ''
+  if (!schoolEnrollmentForm.calendarId || !schoolCalendarIds.has(schoolEnrollmentForm.calendarId)) {
+    schoolEnrollmentForm.calendarId = selectedSchoolCalendarFilter.value
+  }
+}
+
+async function loadScopeFilterOptions() {
+  await loadProjectFilterOptions()
+  await loadSchoolFilterOptions()
+  await loadSchoolYearFilterOptions()
+  await loadSchoolCalendarFilterOptions()
+}
+
 async function handleTenantFilterChange(nextTenantFilter = selectedTenantFilter.value) {
   if (!currentUser.value) return
 
@@ -1400,13 +1658,15 @@ async function handleTenantFilterChange(nextTenantFilter = selectedTenantFilter.
   setMessage('')
 
   try {
+    await api.me.setCurrentTenant({ tenant_id: nextTenantFilter })
     await loadTenants()
+    await loadScopeFilterOptions()
     await loadAssetTypes()
     await loadAssetManufacturers()
     await loadUsers()
     await loadUserGroups()
-    await loadProjects()
     await loadIssues()
+    await loadApiSuiteCollections()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -1414,9 +1674,6 @@ async function handleTenantFilterChange(nextTenantFilter = selectedTenantFilter.
     await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
-    await loadSchools()
-    await loadSchoolYears()
-    await loadSchoolCalendars()
     await loadSchoolEnrollments()
     await loadSchoolEmployments()
     await loadSchoolEmploymentAssignments()
@@ -1429,44 +1686,166 @@ async function handleTenantFilterChange(nextTenantFilter = selectedTenantFilter.
   }
 }
 
+async function handleProjectFilterChange(nextProjectFilter = selectedProjectFilter.value) {
+  if (!currentUser.value || !nextProjectFilter) return
+
+  selectedProjectFilter.value = nextProjectFilter
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await api.me.setCurrentProject({ project_id: nextProjectFilter })
+    issueForm.projectId = nextProjectFilter
+    await loadIssues()
+    await loadApiSuiteCollections()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function handleSchoolFilterChange(nextSchoolFilter = selectedSchoolFilter.value) {
+  if (!currentUser.value || !nextSchoolFilter) return
+
+  selectedSchoolFilter.value = nextSchoolFilter
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await api.me.setCurrentSchool({ school_id: nextSchoolFilter })
+    schoolCalendarForm.schoolId = nextSchoolFilter
+    schoolEmploymentAssignmentForm.schoolId = nextSchoolFilter
+    await loadSchoolCalendarFilterOptions()
+    await loadSchoolEnrollments()
+    await loadSchoolEmploymentAssignments()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function handleSchoolYearFilterChange(nextSchoolYearFilter = selectedSchoolYearFilter.value) {
+  if (!currentUser.value || !nextSchoolYearFilter) return
+
+  selectedSchoolYearFilter.value = nextSchoolYearFilter
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await api.me.setCurrentSchoolYear({ school_year_id: nextSchoolYearFilter })
+    schoolCalendarForm.calendarId = nextSchoolYearFilter
+    await loadSchoolCalendarFilterOptions()
+    await loadSchoolEnrollments()
+    await loadSchoolEmploymentAssignments()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function handleSchoolCalendarFilterChange(nextSchoolCalendarFilter = selectedSchoolCalendarFilter.value) {
+  if (!currentUser.value || !nextSchoolCalendarFilter) return
+
+  selectedSchoolCalendarFilter.value = nextSchoolCalendarFilter
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await api.me.setCurrentSchoolCalendar({ school_calendar_id: nextSchoolCalendarFilter })
+    schoolEnrollmentForm.calendarId = nextSchoolCalendarFilter
+    await loadSchoolEnrollments()
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 async function loadUsers() {
   if (!currentUser.value) return
 
-  users.value = await request('/users', {
-    headers: scopedAuthHeaders(),
-  })
+  users.value = await api.users.list()
 }
 
 async function loadUserGroups() {
   if (!currentUser.value) return
 
-  userGroups.value = await request('/groups', {
-    headers: scopedAuthHeaders(),
-  })
+  userGroups.value = await api.groups.list()
 }
 
 async function loadProjects() {
   if (!currentUser.value) return
 
-  projects.value = await request('/projects', {
-    headers: scopedAuthHeaders(),
-  })
+  projects.value = await api.me.projects()
 }
 
 async function loadIssues() {
   if (!currentUser.value) return
 
-  issues.value = await request('/issues', {
-    headers: scopedAuthHeaders(),
-  })
+  issues.value = selectedProjectFilter.value ? await api.me.issues() : await api.issues.list()
+}
+
+async function loadApiSuiteCollections() {
+  if (!currentUser.value) return
+
+  const [
+    nextConfigurationItems,
+    nextContacts,
+    nextIssueTypes,
+    nextIssueStatuses,
+    nextIssuePriorities,
+    nextIssueWorkflows,
+    nextIssueWorkflowStatuses,
+    nextIssueWorkflowTransitions,
+    nextIssueLinkTypes,
+    nextIssueFields,
+    nextIssueScreens,
+    nextIssueScreenFields,
+    nextSchoolGradeLevels,
+    nextEmploymentAssignmentTypes,
+    nextCurrentUserSessions,
+  ] = await Promise.all([
+    api.configurationItems.list(),
+    api.contacts.list(),
+    api.issueTypes.list(),
+    api.issueStatuses.list(),
+    api.issuePriorities.list(),
+    api.issueWorkflows.list(),
+    api.issueWorkflowStatuses.list(),
+    api.issueWorkflowTransitions.list(),
+    api.issueLinkTypes.list(),
+    api.issueFields.list(),
+    api.issueScreens.list(),
+    api.issueScreenFields.list(),
+    api.schoolGradeLevels.list(),
+    api.employmentAssignmentTypes.list(),
+    api.me.sessions(),
+  ])
+
+  configurationItems.value = nextConfigurationItems
+  contacts.value = nextContacts
+  issueTypes.value = nextIssueTypes
+  issueStatuses.value = nextIssueStatuses
+  issuePriorities.value = nextIssuePriorities
+  issueWorkflows.value = nextIssueWorkflows
+  issueWorkflowStatuses.value = nextIssueWorkflowStatuses
+  issueWorkflowTransitions.value = nextIssueWorkflowTransitions
+  issueLinkTypes.value = nextIssueLinkTypes
+  issueFields.value = nextIssueFields
+  issueScreens.value = nextIssueScreens
+  issueScreenFields.value = nextIssueScreenFields
+  schoolGradeLevels.value = nextSchoolGradeLevels
+  employmentAssignmentTypes.value = nextEmploymentAssignmentTypes
+  currentUserSessions.value = nextCurrentUserSessions
 }
 
 async function loadAssetManufacturers() {
   if (!currentUser.value) return
 
-  assetManufacturers.value = await request('/asset-manufacturers', {
-    headers: scopedAuthHeaders(),
-  })
+  assetManufacturers.value = await api.assetManufacturers.list()
 
   if (
     assetModelForm.manufacturerId &&
@@ -1483,9 +1862,7 @@ async function loadAssetManufacturers() {
 async function loadAssetTypes() {
   if (!currentUser.value) return
 
-  assetTypes.value = await request('/asset-types', {
-    headers: scopedAuthHeaders(),
-  })
+  assetTypes.value = await api.assetTypes.list()
 
   if (!assetModelForm.assetTypeId && assetTypes.value.length > 0) {
     assetModelForm.assetTypeId = assetTypes.value[0].id
@@ -1495,17 +1872,13 @@ async function loadAssetTypes() {
 async function loadTenants() {
   if (!currentUser.value) return
 
-  tenants.value = await request('/tenants', {
-    headers: scopedAuthHeaders(),
-  })
+  tenants.value = await api.tenants.list()
 }
 
 async function loadAssets() {
   if (!currentUser.value) return
 
-  assets.value = await request('/assets', {
-    headers: scopedAuthHeaders(),
-  })
+  assets.value = await api.assets.list()
 
   if (!assetAssignmentForm.assetId && assets.value.length > 0) {
     assetAssignmentForm.assetId = assets.value[0].id
@@ -1525,9 +1898,7 @@ async function loadAssets() {
 async function loadAssetModels() {
   if (!currentUser.value) return
 
-  assetModels.value = await request('/asset-models', {
-    headers: scopedAuthHeaders(),
-  })
+  assetModels.value = await api.assetModels.list()
 
   if (!assetForm.modelId && assetModels.value.length > 0) {
     assetForm.modelId = assetModels.value[0].id
@@ -1547,9 +1918,7 @@ async function loadAssetModels() {
 async function loadPersons() {
   if (!currentUser.value) return
 
-  persons.value = await request('/persons', {
-    headers: scopedAuthHeaders(),
-  })
+  persons.value = await api.persons.list()
 
   if (!identityForm.personId && persons.value.length > 0) {
     identityForm.personId = persons.value[0].id
@@ -1579,17 +1948,13 @@ async function loadPersons() {
 async function loadIdentities() {
   if (!currentUser.value) return
 
-  identities.value = await request('/identities', {
-    headers: scopedAuthHeaders(),
-  })
+  identities.value = await api.identities.list()
 }
 
 async function loadSchools() {
   if (!currentUser.value) return
 
-  schools.value = await request('/schools', {
-    headers: scopedAuthHeaders(),
-  })
+  schools.value = await api.schools.list()
 
   if (!schoolCalendarForm.schoolId && schools.value.length > 0) {
     schoolCalendarForm.schoolId = schools.value[0].id
@@ -1603,9 +1968,7 @@ async function loadSchools() {
 async function loadSchoolYears() {
   if (!currentUser.value) return
 
-  schoolYears.value = await request('/school-years', {
-    headers: scopedAuthHeaders(),
-  })
+  schoolYears.value = await api.schoolYears.list()
 
   if (!schoolCalendarForm.calendarId && schoolYears.value.length > 0) {
     schoolCalendarForm.calendarId = schoolYears.value[0].id
@@ -1615,9 +1978,7 @@ async function loadSchoolYears() {
 async function loadSchoolCalendars() {
   if (!currentUser.value) return
 
-  schoolCalendars.value = await request('/school-calendars', {
-    headers: scopedAuthHeaders(),
-  })
+  schoolCalendars.value = await api.schoolCalendars.list()
 
   if (!schoolEnrollmentForm.calendarId && schoolCalendars.value.length > 0) {
     schoolEnrollmentForm.calendarId = schoolCalendars.value[0].id
@@ -1627,33 +1988,47 @@ async function loadSchoolCalendars() {
 async function loadSchoolEnrollments() {
   if (!currentUser.value) return
 
-  schoolEnrollments.value = await request('/school-enrollments', {
-    headers: scopedAuthHeaders(),
-  })
+  if (selectedSchoolCalendarFilter.value) {
+    schoolEnrollments.value = await api.schoolCalendars.enrollments(selectedSchoolCalendarFilter.value)
+    return
+  }
+  if (selectedSchoolFilter.value) {
+    schoolEnrollments.value = await api.schools.enrollments(selectedSchoolFilter.value)
+    return
+  }
+  if (selectedSchoolYearFilter.value) {
+    schoolEnrollments.value = await api.schoolYears.enrollments(selectedSchoolYearFilter.value)
+    return
+  }
+
+  schoolEnrollments.value = await api.schoolEnrollments.list()
 }
 
 async function loadSchoolEmployments() {
   if (!currentUser.value) return
 
-  schoolEmployments.value = await request('/school-employments', {
-    headers: scopedAuthHeaders(),
-  })
+  schoolEmployments.value = await api.schoolEmployments.list()
 }
 
 async function loadSchoolEmploymentAssignments() {
   if (!currentUser.value) return
 
-  schoolEmploymentAssignments.value = await request('/school-employment-assignments', {
-    headers: scopedAuthHeaders(),
-  })
+  if (selectedSchoolCalendarFilter.value) {
+    schoolEmploymentAssignments.value = await api.schoolCalendars.employmentAssignments(selectedSchoolCalendarFilter.value)
+    return
+  }
+  if (selectedSchoolFilter.value) {
+    schoolEmploymentAssignments.value = await api.schools.employmentAssignments(selectedSchoolFilter.value)
+    return
+  }
+
+  schoolEmploymentAssignments.value = await api.schoolEmploymentAssignments.list()
 }
 
 async function loadLocationTypes() {
   if (!currentUser.value) return
 
-  locationTypes.value = await request('/location-types', {
-    headers: scopedAuthHeaders(),
-  })
+  locationTypes.value = await api.locationTypes.list()
 
   if (!locationForm.typeId && locationTypes.value.length > 0) {
     locationForm.typeId = locationTypes.value[0].id
@@ -1663,9 +2038,7 @@ async function loadLocationTypes() {
 async function loadLocations() {
   if (!currentUser.value) return
 
-  locations.value = await request('/locations', {
-    headers: scopedAuthHeaders(),
-  })
+  locations.value = await api.locations.list()
 
   if (!assetAssignmentForm.locationId && locations.value.length > 0) {
     assetAssignmentForm.locationId = locations.value[0].id
@@ -1679,25 +2052,19 @@ async function loadLocations() {
 async function loadAssetAssignments() {
   if (!currentUser.value) return
 
-  assetAssignments.value = await request('/asset-assignments', {
-    headers: scopedAuthHeaders(),
-  })
+  assetAssignments.value = await api.assetAssignments.list()
 }
 
 async function loadAssetCirculations() {
   if (!currentUser.value) return
 
-  assetCirculations.value = await request('/asset-circulations', {
-    headers: scopedAuthHeaders(),
-  })
+  assetCirculations.value = await api.assetCirculations.list()
 }
 
 async function loadAssetRepairs() {
   if (!currentUser.value) return
 
-  assetRepairs.value = await request('/asset-repairs', {
-    headers: scopedAuthHeaders(),
-  })
+  assetRepairs.value = await api.assetRepairs.list()
 }
 
 async function signIn() {
@@ -1709,24 +2076,18 @@ async function signIn() {
     formData.set('username', signInForm.identifier)
     formData.set('password', signInForm.password)
 
-    const data = await request('/me/signin', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: formData,
-    })
+    const data = await api.me.signin(formData)
 
     storeSession(data)
     signInForm.password = ''
     await loadTenantScopeOptions()
-        tenantName,
     await loadTenants()
     await loadUsers()
     await loadAssetTypes()
     await loadAssetManufacturers()
-    await loadProjects()
+    await loadScopeFilterOptions()
     await loadIssues()
+    await loadApiSuiteCollections()
     await loadAssetModels()
     await loadAssets()
     await loadUserGroups()
@@ -1735,9 +2096,6 @@ async function signIn() {
     await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
-    await loadSchools()
-    await loadSchoolYears()
-    await loadSchoolCalendars()
     await loadSchoolEnrollments()
     await loadSchoolEmployments()
     await loadSchoolEmploymentAssignments()
@@ -1755,13 +2113,7 @@ async function signUp() {
   setMessage('')
 
   try {
-    const data = await request('/me/signup', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(signUpForm),
-    })
+    const data = await api.me.signup(signUpForm)
 
     storeSession(data)
     signUpForm.password = ''
@@ -1771,8 +2123,9 @@ async function signUp() {
     await loadAssetManufacturers()
     await loadUsers()
     await loadUserGroups()
-    await loadProjects()
+    await loadScopeFilterOptions()
     await loadIssues()
+    await loadApiSuiteCollections()
     await loadAssetModels()
     await loadAssets()
     await loadAssetAssignments()
@@ -1780,9 +2133,6 @@ async function signUp() {
     await loadAssetRepairs()
     await loadPersons()
     await loadIdentities()
-    await loadSchools()
-    await loadSchoolYears()
-    await loadSchoolCalendars()
     await loadSchoolEnrollments()
     await loadSchoolEmployments()
     await loadSchoolEmploymentAssignments()
@@ -1800,7 +2150,7 @@ async function signOut() {
   setMessage('')
 
   try {
-    await request('/me/signout', { method: 'POST' })
+    await api.me.signout()
   } catch (error) {
     setMessage(error.message)
   } finally {
@@ -1815,16 +2165,7 @@ async function createTenant() {
   setMessage('')
 
   try {
-    await request('/tenants', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: tenantForm.name,
-      }),
-    })
+    await api.tenants.create({ name: tenantForm.name }, { scoped: false })
 
     tenantForm.name = ''
     await loadCurrentUser()
@@ -1861,16 +2202,7 @@ async function updateTenant(tenant) {
   setMessage('')
 
   try {
-    const updatedTenant = await request(`/tenants/${tenant.id}`, {
-      method: 'PUT',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: trimmedName,
-      }),
-    })
+    const updatedTenant = await api.tenants.update(tenant.id, { name: trimmedName })
 
     tenants.value = tenants.value.map((item) => (item.id === updatedTenant.id ? updatedTenant : item))
     await loadTenantScopeOptions()
@@ -1895,10 +2227,7 @@ async function deleteTenant(tenant) {
   setMessage('')
 
   try {
-    await request(`/tenants/${tenant.id}`, {
-      method: 'DELETE',
-      headers: scopedAuthHeaders(),
-    })
+    await api.tenants.delete(tenant.id)
 
     await loadCurrentUser()
     if (isTenantsPage.value) {
@@ -1916,18 +2245,11 @@ async function createAsset() {
   setMessage('')
 
   try {
-    await request('/assets', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model_id: assetForm.modelId,
-        name: assetForm.name,
-        serial_number: selectedAssetModelIsCountable.value ? null : assetForm.serialNumber,
-        quantity: selectedAssetModelIsCountable.value ? Number(assetForm.quantity) : 1,
-      }),
+    await api.assets.create({
+      model_id: assetForm.modelId,
+      name: assetForm.name,
+      serial_number: selectedAssetModelIsCountable.value ? null : assetForm.serialNumber,
+      quantity: selectedAssetModelIsCountable.value ? Number(assetForm.quantity) : 1,
     })
 
     assetForm.name = ''
@@ -1962,18 +2284,11 @@ async function updateAsset() {
   setMessage('')
 
   try {
-    const updatedAsset = await request(`/assets/${assetEditForm.id}`, {
-      method: 'PUT',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model_id: assetEditForm.modelId,
-        name: assetEditForm.name,
-        serial_number: selectedAssetEditModelIsCountable() ? null : assetEditForm.serialNumber,
-        quantity: selectedAssetEditModelIsCountable() ? Number(assetEditForm.quantity) : 1,
-      }),
+    const updatedAsset = await api.assets.update(assetEditForm.id, {
+      model_id: assetEditForm.modelId,
+      name: assetEditForm.name,
+      serial_number: selectedAssetEditModelIsCountable() ? null : assetEditForm.serialNumber,
+      quantity: selectedAssetEditModelIsCountable() ? Number(assetEditForm.quantity) : 1,
     })
 
     await loadAssets()
@@ -1993,19 +2308,12 @@ async function createAssetModel() {
   setMessage('')
 
   try {
-    const createdAssetModel = await request('/asset-models', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: assetModelForm.name,
-        tracking_type: assetModelForm.trackingType,
-        asset_type_id: assetModelForm.assetTypeId,
-        manufacturer_id: assetModelForm.manufacturerId,
-        end_of_support: assetModelForm.endOfSupport || null,
-      }),
+    const createdAssetModel = await api.assetModels.create({
+      name: assetModelForm.name,
+      tracking_type: assetModelForm.trackingType,
+      asset_type_id: assetModelForm.assetTypeId,
+      manufacturer_id: assetModelForm.manufacturerId,
+      end_of_support: assetModelForm.endOfSupport || null,
     })
 
     assetModelForm.name = ''
@@ -2042,19 +2350,12 @@ async function updateAssetModel() {
   setMessage('')
 
   try {
-    const updatedAssetModel = await request(`/asset-models/${assetModelEditForm.id}`, {
-      method: 'PUT',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: assetModelEditForm.name,
-        tracking_type: assetModelEditForm.trackingType,
-        asset_type_id: assetModelEditForm.assetTypeId,
-        manufacturer_id: assetModelEditForm.manufacturerId,
-        end_of_support: assetModelEditForm.endOfSupport || null,
-      }),
+    const updatedAssetModel = await api.assetModels.update(assetModelEditForm.id, {
+      name: assetModelEditForm.name,
+      tracking_type: assetModelEditForm.trackingType,
+      asset_type_id: assetModelEditForm.assetTypeId,
+      manufacturer_id: assetModelEditForm.manufacturerId,
+      end_of_support: assetModelEditForm.endOfSupport || null,
     })
 
     await loadAssetModels()
@@ -2074,16 +2375,7 @@ async function createAssetManufacturer() {
   setMessage('')
 
   try {
-    const createdAssetManufacturer = await request('/asset-manufacturers', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: assetManufacturerForm.name,
-      }),
-    })
+    const createdAssetManufacturer = await api.assetManufacturers.create({ name: assetManufacturerForm.name })
 
     assetManufacturerForm.name = ''
     await loadAssetManufacturers()
@@ -2111,10 +2403,7 @@ async function deleteAssetManufacturer(manufacturerId) {
   setMessage('')
 
   try {
-    await request(`/asset-manufacturers/${manufacturerId}`, {
-      method: 'DELETE',
-      headers: scopedAuthHeaders(),
-    })
+    await api.assetManufacturers.delete(manufacturerId)
 
     await loadAssetManufacturers()
   } catch (error) {
@@ -2129,21 +2418,15 @@ async function createProject() {
   setMessage('')
 
   try {
-    const createdProject = await request('/projects', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: projectForm.name,
-        description: projectForm.description || null,
-      }),
+    const createdProject = await api.projects.create({
+      name: projectForm.name,
+      description: projectForm.description || null,
     })
 
     projectForm.name = ''
     projectForm.description = ''
-    await loadProjects()
+    await api.me.setCurrentProject({ project_id: createdProject.id })
+    await loadProjectFilterOptions()
     issueForm.projectId = createdProject.id
   } catch (error) {
     setMessage(error.message)
@@ -2157,16 +2440,9 @@ async function createAssetType() {
   setMessage('')
 
   try {
-    const createdAssetType = await request('/asset-types', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: assetTypeForm.name,
-        end_of_support_label: assetTypeForm.endOfSupportLabel || null,
-      }),
+    const createdAssetType = await api.assetTypes.create({
+      name: assetTypeForm.name,
+      end_of_support_label: assetTypeForm.endOfSupportLabel || null,
     })
 
     assetTypeForm.name = ''
@@ -2185,20 +2461,13 @@ async function createAssetAssignment() {
   setMessage('')
 
   try {
-    await request('/asset-assignments', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        asset_id: assetAssignmentForm.assetId,
-        person_id: assetAssignmentForm.ownerType === 'person' ? assetAssignmentForm.personId : null,
-        location_id:
-          assetAssignmentForm.ownerType === 'location' ? assetAssignmentForm.locationId : null,
-        start_date: assetAssignmentForm.startDate,
-        end_date: assetAssignmentForm.endDate || null,
-      }),
+    await api.assetAssignments.create({
+      asset_id: assetAssignmentForm.assetId,
+      person_id: assetAssignmentForm.ownerType === 'person' ? assetAssignmentForm.personId : null,
+      location_id:
+        assetAssignmentForm.ownerType === 'location' ? assetAssignmentForm.locationId : null,
+      start_date: assetAssignmentForm.startDate,
+      end_date: assetAssignmentForm.endDate || null,
     })
 
     assetAssignmentForm.endDate = ''
@@ -2224,20 +2493,13 @@ async function createAssetCirculation() {
       'location_confirmation',
     ].includes(assetCirculationForm.circulationType)
 
-    await request('/asset-circulations', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        asset_id: assetCirculationForm.assetId,
-        circulation_type: assetCirculationForm.circulationType,
-        person_id: requiresPerson ? assetCirculationForm.personId : null,
-        location_id: requiresLocation ? assetCirculationForm.locationId : null,
-        occurred_at: assetCirculationForm.occurredAt || null,
-        notes: assetCirculationForm.notes || null,
-      }),
+    await api.assetCirculations.create({
+      asset_id: assetCirculationForm.assetId,
+      circulation_type: assetCirculationForm.circulationType,
+      person_id: requiresPerson ? assetCirculationForm.personId : null,
+      location_id: requiresLocation ? assetCirculationForm.locationId : null,
+      occurred_at: assetCirculationForm.occurredAt || null,
+      notes: assetCirculationForm.notes || null,
     })
 
     assetCirculationForm.occurredAt = ''
@@ -2255,22 +2517,15 @@ async function createAssetRepair() {
   setMessage('')
 
   try {
-    await request('/asset-repairs', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        asset_id: assetRepairForm.assetId,
-        title: assetRepairForm.title,
-        description: assetRepairForm.description || null,
-        location_id: assetRepairForm.locationId || null,
-        status: assetRepairForm.status,
-        priority: assetRepairForm.priority,
-        reported_at: assetRepairForm.reportedAt || null,
-        resolved_at: assetRepairForm.resolvedAt || null,
-      }),
+    await api.assetRepairs.create({
+      asset_id: assetRepairForm.assetId,
+      title: assetRepairForm.title,
+      description: assetRepairForm.description || null,
+      location_id: assetRepairForm.locationId || null,
+      status: assetRepairForm.status,
+      priority: assetRepairForm.priority,
+      reported_at: assetRepairForm.reportedAt || null,
+      resolved_at: assetRepairForm.resolvedAt || null,
     })
 
     assetRepairForm.title = ''
@@ -2297,22 +2552,15 @@ async function createIssue() {
     const context = issueRouteContext.value
     if (!context) return
 
-    await request(context.path, {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        project_id: issueForm.projectId || null,
-        issue_type: context.type,
-        title: issueForm.title,
-        description: issueForm.description || null,
-        status: issueForm.status,
-        priority: issueForm.priority,
-        opened_at: issueForm.openedAt || null,
-        closed_at: issueForm.closedAt || null,
-      }),
+    await api.issues.create({
+      project_id: issueForm.projectId || null,
+      issue_type: context.type,
+      title: issueForm.title,
+      description: issueForm.description || null,
+      status: issueForm.status,
+      priority: issueForm.priority,
+      opened_at: issueForm.openedAt || null,
+      closed_at: issueForm.closedAt || null,
     })
 
     issueForm.title = ''
@@ -2338,14 +2586,7 @@ async function createPerson() {
   setMessage('')
 
   try {
-    const createdPerson = await request('/persons', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({}),
-    })
+    const createdPerson = await api.persons.create({})
 
     await loadPersons()
     identityForm.personId = createdPerson.id
@@ -2361,18 +2602,10 @@ async function createIdentity() {
   setMessage('')
 
   try {
-    await request('/identities', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        person_id: identityForm.personId,
-        last_name: identityForm.lastName,
-        first_name: identityForm.firstName,
-        middle_name: identityForm.middleName || null,
-      }),
+    await api.persons.createIdentity(identityForm.personId, {
+      last_name: identityForm.lastName,
+      first_name: identityForm.firstName,
+      middle_name: identityForm.middleName || null,
     })
 
     identityForm.lastName = ''
@@ -2392,19 +2625,12 @@ async function createSchool() {
   setMessage('')
 
   try {
-    const createdSchool = await request('/schools', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: schoolForm.name,
-      }),
-    })
+    const createdSchool = await api.schools.create({ name: schoolForm.name })
 
     schoolForm.name = ''
-    await loadSchools()
+    await api.me.setCurrentSchool({ school_id: createdSchool.id })
+    await loadSchoolFilterOptions()
+    await loadSchoolCalendarFilterOptions()
     schoolCalendarForm.schoolId = createdSchool.id
   } catch (error) {
     setMessage(error.message)
@@ -2418,23 +2644,18 @@ async function createSchoolYear() {
   setMessage('')
 
   try {
-    const createdSchoolYear = await request('/school-years', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: schoolYearForm.name,
-        start: schoolYearForm.start,
-        end: schoolYearForm.end,
-      }),
+    const createdSchoolYear = await api.schoolYears.create({
+      name: schoolYearForm.name,
+      start: schoolYearForm.start,
+      end: schoolYearForm.end,
     })
 
     schoolYearForm.name = ''
     schoolYearForm.start = ''
     schoolYearForm.end = ''
-    await loadSchoolYears()
+    await api.me.setCurrentSchoolYear({ school_year_id: createdSchoolYear.id })
+    await loadSchoolYearFilterOptions()
+    await loadSchoolCalendarFilterOptions()
     schoolCalendarForm.calendarId = createdSchoolYear.id
   } catch (error) {
     setMessage(error.message)
@@ -2448,21 +2669,15 @@ async function createSchoolCalendar() {
   setMessage('')
 
   try {
-    const createdSchoolCalendar = await request('/school-calendars', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        school_id: schoolCalendarForm.schoolId,
-        calendar_id: schoolCalendarForm.calendarId,
-        name: schoolCalendarForm.name,
-      }),
+    const createdSchoolCalendar = await api.schoolCalendars.create({
+      school_id: schoolCalendarForm.schoolId,
+      calendar_id: schoolCalendarForm.calendarId,
+      name: schoolCalendarForm.name,
     })
 
     schoolCalendarForm.name = ''
-    await loadSchoolCalendars()
+    await api.me.setCurrentSchoolCalendar({ school_calendar_id: createdSchoolCalendar.id })
+    await loadSchoolCalendarFilterOptions()
     schoolEnrollmentForm.calendarId = createdSchoolCalendar.id
   } catch (error) {
     setMessage(error.message)
@@ -2476,16 +2691,9 @@ async function createSchoolEnrollment() {
   setMessage('')
 
   try {
-    await request('/school-enrollments', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        person_id: schoolEnrollmentForm.personId,
-        calendar_id: schoolEnrollmentForm.calendarId,
-      }),
+    await api.schoolEnrollments.create({
+      person_id: schoolEnrollmentForm.personId,
+      calendar_id: schoolEnrollmentForm.calendarId,
     })
 
     await loadSchoolEnrollments()
@@ -2501,17 +2709,10 @@ async function createSchoolEmployment() {
   setMessage('')
 
   try {
-    await request('/school-employments', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        person_id: schoolEmploymentForm.personId,
-        start_date: schoolEmploymentForm.startDate,
-        end_date: schoolEmploymentForm.endDate || null,
-      }),
+    await api.schoolEmployments.create({
+      person_id: schoolEmploymentForm.personId,
+      start_date: schoolEmploymentForm.startDate,
+      end_date: schoolEmploymentForm.endDate || null,
     })
 
     schoolEmploymentForm.startDate = ''
@@ -2529,18 +2730,11 @@ async function createSchoolEmploymentAssignment() {
   setMessage('')
 
   try {
-    await request('/school-employment-assignments', {
-      method: 'POST',
-      headers: {
-        ...scopedAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        person_id: schoolEmploymentAssignmentForm.personId,
-        school_id: schoolEmploymentAssignmentForm.schoolId,
-        start_date: schoolEmploymentAssignmentForm.startDate,
-        end_date: schoolEmploymentAssignmentForm.endDate || null,
-      }),
+    await api.schoolEmploymentAssignments.create({
+      person_id: schoolEmploymentAssignmentForm.personId,
+      school_id: schoolEmploymentAssignmentForm.schoolId,
+      start_date: schoolEmploymentAssignmentForm.startDate,
+      end_date: schoolEmploymentAssignmentForm.endDate || null,
     })
 
     schoolEmploymentAssignmentForm.startDate = ''
@@ -2558,16 +2752,7 @@ async function createLocationType() {
   setMessage('')
 
   try {
-    const createdLocationType = await request('/location-types', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: locationTypeForm.name,
-      }),
-    })
+    const createdLocationType = await api.locationTypes.create({ name: locationTypeForm.name })
 
     locationTypeForm.name = ''
     await loadLocationTypes()
@@ -2584,16 +2769,7 @@ async function createUserGroup() {
   setMessage('')
 
   try {
-    await request('/groups', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: userGroupForm.name,
-      }),
-    })
+    await api.groups.create({ name: userGroupForm.name })
 
     userGroupForm.name = ''
     await loadUserGroups()
@@ -2609,17 +2785,10 @@ async function createLocation() {
   setMessage('')
 
   try {
-    await request('/locations', {
-      method: 'POST',
-      headers: {
-        ...authHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        parent_id: locationForm.parentId || null,
-        name: locationForm.name,
-        type_id: locationForm.typeId,
-      }),
+    await api.locations.create({
+      parent_id: locationForm.parentId || null,
+      name: locationForm.name,
+      type_id: locationForm.typeId,
     })
 
     locationForm.parentId = ''
@@ -2670,6 +2839,47 @@ const objectCollectionViews = computed(() => buildObjectCollectionViews({
   },
   canManageAssetManufacturer,
 }))
+
+function genericRecordTitle(record) {
+  return record.name || record.title || record.username || record.email || record.id
+}
+
+function genericRecordMeta(record) {
+  if (record.created_at) return formatDate(record.created_at)
+  if (record.status) return formatFieldName(record.status)
+  if (record.type) return formatFieldName(record.type)
+  if (record.id) return record.id
+  return ''
+}
+
+function genericRecordFields(record) {
+  return Object.entries(record)
+    .filter(([key]) => key !== 'id')
+    .slice(0, 8)
+    .map(([key, value]) => ({
+      label: formatFieldName(key),
+      value: Array.isArray(value) ? value.join(', ') : value,
+    }))
+}
+
+const activeModuleSupportView = computed(() => {
+  const page = activeModuleSupportPage.value
+  if (!page) return null
+
+  return {
+    ariaLabel: page.title,
+    title: page.title,
+    eyebrow: page.module,
+    detailEyebrow: page.title.replace(/s$/, ''),
+    records: page.records,
+    emptyMessage: `No ${page.title.toLowerCase()} yet.`,
+    showAdd: false,
+    recordTitle: genericRecordTitle,
+    recordMeta: genericRecordMeta,
+    recordFields: genericRecordFields,
+    detailFields: genericRecordFields,
+  }
+})
 
 const assetTypesView = computed(() => objectCollectionViews.value.assetTypesView)
 const assetManufacturersView = computed(() => objectCollectionViews.value.assetManufacturersView)
@@ -2856,44 +3066,52 @@ onUnmounted(() => {
 
         <div class="menu-footer">
           <div v-if="currentUser" class="menu-user">
-            <div v-if="tenantFilterOptions.length > 0" class="menu-item-group menu-item-group--footer">
+            <div class="menu-item-group menu-item-group--footer">
               <button
                 class="menu-item menu-item--footer-menu"
-                :class="{ active: false }"
                 type="button"
                 :disabled="isLoading"
               >
-                <Building2 class="menu-icon" />
+                <Layers class="menu-icon" />
                 <div class="menu-footer-trigger-copy">
-                  <strong>Tenants</strong>
-                  <span class="menu-footer-trigger-value">{{ selectedTenantFilterLabel }}</span>
+                  <strong>Context</strong>
+                  <span class="menu-footer-trigger-value">{{ contextSummary }}</span>
                 </div>
                 <ChevronRight class="menu-caret-icon" aria-hidden="true" />
               </button>
 
-              <div class="menu-popout menu-popout--footer" role="menu" aria-label="Tenant filter menu">
+              <div class="menu-popout menu-popout--footer menu-popout--context" role="menu" aria-label="Context filter menu">
                 <div class="menu-popout-header-group">
-                  <p class="menu-popout-header">Tenants</p>
-                  <p class="menu-popout-caption">Manage tenants and choose what tenant data the app loads.</p>
+                  <p class="menu-popout-header">Context</p>
+                  <p class="menu-popout-caption">Choose the active tenant, project, and education scope.</p>
                 </div>
-                <button
-                  class="menu-item menu-item--submenu menu-item--footer-option"
-                  :class="{ active: isTenantsPage }"
-                  type="button"
-                  @click="pushPath('/tenants')"
-                >
-                  <span>Manage tenants</span>
-                </button>
-                <button
-                  v-for="option in tenantFilterOptions"
-                  :key="option.value"
-                  class="menu-item menu-item--submenu menu-item--footer-option"
-                  :class="{ active: option.value === selectedTenantFilter }"
-                  type="button"
-                  @click="handleTenantFilterChange(option.value)"
-                >
-                  <span>{{ option.label }}</span>
-                </button>
+
+                <div v-for="section in contextMenuSections" :key="section.id" class="context-menu-section">
+                  <div class="context-menu-section-header">
+                    <span>{{ section.label }}</span>
+                    <button
+                      class="context-menu-manage"
+                      :class="{ active: section.manageActive }"
+                      type="button"
+                      @click="pushPath(section.managePath)"
+                    >
+                      {{ section.manageLabel }}
+                    </button>
+                  </div>
+                  <div class="context-menu-options">
+                    <button
+                      v-for="option in section.options"
+                      :key="option.value"
+                      class="context-menu-option"
+                      :class="{ active: option.value === section.selectedValue }"
+                      type="button"
+                      @click="section.onSelect(option.value)"
+                    >
+                      {{ option.label }}
+                    </button>
+                    <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2919,6 +3137,15 @@ onUnmounted(() => {
                 >
                   <PanelTop class="menu-icon" />
                   <span>Use top bar menu</span>
+                </button>
+                <button
+                  class="menu-item menu-item--submenu"
+                  :class="{ active: isOptionalObjectPath('/me/sessions', currentPath) }"
+                  type="button"
+                  @click="pushPath('/me/sessions')"
+                >
+                  <ClipboardList class="menu-icon" />
+                  <span>Sessions</span>
                 </button>
                 <button
                   class="menu-item menu-item--submenu menu-item--danger"
@@ -3022,29 +3249,42 @@ onUnmounted(() => {
         </nav>
 
         <div class="top-menu-actions">
-          <div v-if="tenantFilterOptions.length > 0" class="menu-item-group top-menu-group">
+          <div class="menu-item-group top-menu-group">
             <button class="menu-item top-menu-action" type="button" :disabled="isLoading">
-              <Building2 class="menu-icon" />
-              <span>{{ selectedTenantFilterLabel }}</span>
+              <Layers class="menu-icon" />
+              <span>Context</span>
             </button>
-            <div class="menu-popout top-menu-popout top-menu-popout--right" role="menu" aria-label="Tenant filter menu">
+            <div class="menu-popout top-menu-popout top-menu-popout--right menu-popout--context" role="menu" aria-label="Context filter menu">
               <div class="menu-popout-header-group">
-                <p class="menu-popout-header">Tenants</p>
-                <p class="menu-popout-caption">Manage tenants and choose what tenant data the app loads.</p>
+                <p class="menu-popout-header">Context</p>
+                <p class="menu-popout-caption">{{ contextSummary }}</p>
               </div>
-              <button class="menu-item menu-item--submenu" :class="{ active: isTenantsPage }" type="button" @click="pushPath('/tenants')">
-                <span>Manage tenants</span>
-              </button>
-              <button
-                v-for="option in tenantFilterOptions"
-                :key="option.value"
-                class="menu-item menu-item--submenu"
-                :class="{ active: option.value === selectedTenantFilter }"
-                type="button"
-                @click="handleTenantFilterChange(option.value)"
-              >
-                <span>{{ option.label }}</span>
-              </button>
+              <div v-for="section in contextMenuSections" :key="section.id" class="context-menu-section">
+                <div class="context-menu-section-header">
+                  <span>{{ section.label }}</span>
+                  <button
+                    class="context-menu-manage"
+                    :class="{ active: section.manageActive }"
+                    type="button"
+                    @click="pushPath(section.managePath)"
+                  >
+                    {{ section.manageLabel }}
+                  </button>
+                </div>
+                <div class="context-menu-options">
+                  <button
+                    v-for="option in section.options"
+                    :key="option.value"
+                    class="context-menu-option"
+                    :class="{ active: option.value === section.selectedValue }"
+                    type="button"
+                    @click="section.onSelect(option.value)"
+                  >
+                    {{ option.label }}
+                  </button>
+                  <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -3066,6 +3306,15 @@ onUnmounted(() => {
               >
                 <PanelLeftOpen class="menu-icon" />
                 <span>Use sidebar menu</span>
+              </button>
+              <button
+                class="menu-item menu-item--submenu"
+                :class="{ active: isOptionalObjectPath('/me/sessions', currentPath) }"
+                type="button"
+                @click="pushPath('/me/sessions')"
+              >
+                <ClipboardList class="menu-icon" />
+                <span>Sessions</span>
               </button>
               <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
                 <LogOut class="menu-icon" />
@@ -3307,7 +3556,7 @@ onUnmounted(() => {
                   <Button variant="outline" @click="pushPath('/asset-repairs')">Repairs</Button>
                   <Button variant="outline" @click="pushPath('/locations')">Locations</Button>
                   <Button variant="outline" @click="pushPath('/persons')">Census</Button>
-                  <Button variant="outline" @click="pushPath('/schools')">Census Edu</Button>
+                  <Button variant="outline" @click="pushPath('/schools')">Education</Button>
                   <Button variant="outline" @click="pushPath('/users')">Users</Button>
                   <Button variant="outline" @click="pushPath('/groups')">Groups</Button>
                 </CardFooter>
@@ -3432,7 +3681,7 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Census Edu module</p>
+                    <p class="eyebrow">Education module</p>
                     <CardTitle>{{ schools.length }}</CardTitle>
                     <CardDescription>Schools available for education-specific census records.</CardDescription>
                   </CardHeader>
@@ -3440,7 +3689,7 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Census Edu module</p>
+                    <p class="eyebrow">Education module</p>
                     <CardTitle>{{ schoolYears.length }}</CardTitle>
                     <CardDescription>School years with start and end dates.</CardDescription>
                   </CardHeader>
@@ -3448,7 +3697,7 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Census Edu module</p>
+                    <p class="eyebrow">Education module</p>
                     <CardTitle>{{ schoolCalendars.length }}</CardTitle>
                     <CardDescription>School calendars connected to schools and years.</CardDescription>
                   </CardHeader>
@@ -3456,7 +3705,7 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Census Edu module</p>
+                    <p class="eyebrow">Education module</p>
                     <CardTitle>{{ schoolEnrollments.length }}</CardTitle>
                     <CardDescription>Person enrollments in school calendars.</CardDescription>
                   </CardHeader>
@@ -5110,6 +5359,17 @@ onUnmounted(() => {
               </Card>
             </template>
           </ObjectCollectionView>
+
+          <ObjectCollectionView
+            v-else-if="activeModuleSupportView"
+            v-bind="activeModuleSupportView"
+            :focused-record="focusedObject(activeModuleSupportPage.records, activeModuleSupportPage.path)"
+            :is-resizing="isDraggingObjectSplit"
+            :split-style="objectDetailSplitStyle"
+            @open-record="(record) => openObjectDetail(activeModuleSupportPage.path, record)"
+            @close-detail="closeObjectDetail(activeModuleSupportPage.path)"
+            @resize-start="startObjectSplitDrag"
+          />
 
           <ObjectCollectionView
             v-else-if="isTenantsPage"

@@ -22,6 +22,11 @@ def current_user_from_row(row: Mapping[str, Any]) -> CurrentUser:
         email=row["email"],
         current_tenant_id=str(row["current_tenant_id"]),
         current_project_id=str(row["current_project_id"]) if row.get("current_project_id") else None,
+        current_school_id=str(row["current_school_id"]) if row.get("current_school_id") else None,
+        current_school_year_id=str(row["current_school_year_id"]) if row.get("current_school_year_id") else None,
+        current_school_calendar_id=(
+            str(row["current_school_calendar_id"]) if row.get("current_school_calendar_id") else None
+        ),
         person_id=str(row["person_id"]) if row["person_id"] else None,
         deactivated_at=row.get("deactivated_at"),
         created_at=row["created_at"],

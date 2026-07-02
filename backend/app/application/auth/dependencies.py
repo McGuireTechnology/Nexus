@@ -43,6 +43,9 @@ def get_current_user(
                 u.email,
                 COALESCE(s.current_tenant_id, p.default_tenant_id) AS current_tenant_id,
                 COALESCE(s.current_project_id, p.default_project_id) AS current_project_id,
+                COALESCE(s.current_school_id, p.default_school_id) AS current_school_id,
+                COALESCE(s.current_school_year_id, p.default_school_year_id) AS current_school_year_id,
+                COALESCE(s.current_school_calendar_id, p.default_school_calendar_id) AS current_school_calendar_id,
                 u.person_id,
                 u.deactivated_at,
                 u.created_at

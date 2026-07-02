@@ -35,6 +35,9 @@ class UserPublic(BaseModel):
 class CurrentUser(UserPublic):
     current_tenant_id: str
     current_project_id: str | None = None
+    current_school_id: str | None = None
+    current_school_year_id: str | None = None
+    current_school_calendar_id: str | None = None
 
 
 class GroupCreate(BaseModel):

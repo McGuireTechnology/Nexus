@@ -34,3 +34,9 @@ docs/.vitepress/dist/
 .idea/
 .vscode/
 *.swp
+
+# Xcode user/build artifacts
+xcuserdata/
+*.xcuserstate
+DerivedData/
+*.xcscmblueprint

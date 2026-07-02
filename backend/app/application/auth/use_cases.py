@@ -30,21 +30,47 @@ def create_user_session(
     token_jti: str,
     current_tenant_id: str,
     current_project_id: str | None = None,
+    current_school_id: str | None = None,
+    current_school_year_id: str | None = None,
+    current_school_calendar_id: str | None = None,
     expires_at: datetime,
 ) -> None:
     with get_session() as session:
         execute_sql(
             session,
             """
-            INSERT INTO user_sessions (id, user_id, token_jti, current_tenant_id, current_project_id, expires_at)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO user_sessions (
+                id,
+                user_id,
+                token_jti,
+                current_tenant_id,
+                current_project_id,
+                current_school_id,
+                current_school_year_id,
+                current_school_calendar_id,
+                expires_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (token_jti) DO UPDATE
             SET current_tenant_id = EXCLUDED.current_tenant_id,
                 current_project_id = EXCLUDED.current_project_id,
+                current_school_id = EXCLUDED.current_school_id,
+                current_school_year_id = EXCLUDED.current_school_year_id,
+                current_school_calendar_id = EXCLUDED.current_school_calendar_id,
                 expires_at = EXCLUDED.expires_at,
                 updated_at = now()
             """,
-            (generate_ulid(), user_id, token_jti, current_tenant_id, current_project_id, expires_at),
+            (
+                generate_ulid(),
+                user_id,
+                token_jti,
+                current_tenant_id,
+                current_project_id,
+                current_school_id,
+                current_school_year_id,
+                current_school_calendar_id,
+                expires_at,
+            ),
         )
         session.commit()
 
@@ -62,6 +88,9 @@ def get_user_by_identifier(identifier: str) -> Mapping[str, Any] | None:
                 u.email,
                 p.default_tenant_id AS current_tenant_id,
                 p.default_project_id AS current_project_id,
+                p.default_school_id AS current_school_id,
+                p.default_school_year_id AS current_school_year_id,
+                p.default_school_calendar_id AS current_school_calendar_id,
                 u.person_id,
                 u.password_hash,
                 u.deactivated_at,
@@ -156,6 +185,9 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
         token_jti=token_payload["jti"],
         current_tenant_id=str(created_tenant_row["id"]),
         current_project_id=None,
+        current_school_id=None,
+        current_school_year_id=None,
+        current_school_calendar_id=None,
         expires_at=datetime.fromtimestamp(token_payload["exp"], tz=timezone.utc),
     )
     return access_token, created_user
@@ -198,6 +230,13 @@ def sign_in_user(identifier: str, password: str) -> tuple[str, UserPublic]:
         token_jti=token_payload["jti"],
         current_tenant_id=str(user["current_tenant_id"]),
         current_project_id=str(user["current_project_id"]) if user["current_project_id"] else None,
+        current_school_id=str(user["current_school_id"]) if user["current_school_id"] else None,
+        current_school_year_id=(
+            str(user["current_school_year_id"]) if user["current_school_year_id"] else None
+        ),
+        current_school_calendar_id=(
+            str(user["current_school_calendar_id"]) if user["current_school_calendar_id"] else None
+        ),
         expires_at=datetime.fromtimestamp(token_payload["exp"], tz=timezone.utc),
     )
     return access_token, public_user

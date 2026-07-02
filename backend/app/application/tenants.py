@@ -16,6 +16,9 @@ from backend.app.application.tenancy import (
 from backend.app.core.config import ROOT_TENANT_ID
 from backend.app.domain.tenants import (
     CurrentProjectUpdate,
+    CurrentSchoolCalendarUpdate,
+    CurrentSchoolUpdate,
+    CurrentSchoolYearUpdate,
     CurrentTenantUpdate,
     TenantCreate,
     TenantPublic,
@@ -25,11 +28,19 @@ from backend.app.domain.tenants import (
     UserSessionPublic,
 )
 from backend.app.domain.projects import ProjectPublic
+from backend.app.domain.schools import SchoolCalendarPublic, SchoolPublic, SchoolYearPublic
 from backend.app.domain.service import IssuePublic
 from backend.app.domain.users import GroupPublic, UserPublic
 from backend.app.ids import generate_ulid
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
-from backend.app.infrastructure.mappers import group_from_row, project_from_row, tenant_from_row
+from backend.app.infrastructure.mappers import (
+    group_from_row,
+    project_from_row,
+    school_calendar_from_row,
+    school_from_row,
+    school_year_from_row,
+    tenant_from_row,
+)
 from backend.app.infrastructure.mappers.service import issue_from_row
 
 
@@ -37,6 +48,9 @@ TENANT_SELECT_COLUMNS = """
 id, name, tenant_admin_group_id, tenant_users_group_id, archived_at, created_at
 """
 PROJECT_SELECT_COLUMNS = "id, tenant_id, name, description, archived_at, created_at"
+SCHOOL_SELECT_COLUMNS = "id, tenant_id, name, archived_at, created_at"
+SCHOOL_YEAR_SELECT_COLUMNS = "id, tenant_id, name, start_date, end_date, archived_at, is_current, created_at"
+SCHOOL_CALENDAR_SELECT_COLUMNS = "id, tenant_id, school_id, calendar_id, name, created_at"
 
 
 def _tenant_not_found() -> HTTPException:
@@ -50,6 +64,27 @@ def _project_not_found() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="Project not found.",
+    )
+
+
+def _school_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="School not found.",
+    )
+
+
+def _school_year_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="School year not found.",
+    )
+
+
+def _school_calendar_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="School calendar not found.",
     )
 
 
@@ -114,6 +149,154 @@ def _ensure_project_read_access(session, *, current_user: UserPublic, project_id
     )
     if not row:
         raise _project_not_found()
+    return row
+
+
+def _current_school_row(session, *, current_user: UserPublic):
+    current_school_id = getattr(current_user, "current_school_id", None)
+    if current_school_id:
+        row = fetch_one(
+            session,
+            f"""
+            SELECT {SCHOOL_SELECT_COLUMNS}
+            FROM schools
+            WHERE id = %s
+              AND tenant_id = %s
+            """,
+            (current_school_id, current_user.current_tenant_id),
+        )
+        if row:
+            return row
+
+    return fetch_one(
+        session,
+        f"""
+        SELECT {SCHOOL_SELECT_COLUMNS}
+        FROM schools
+        WHERE tenant_id = %s
+          AND archived_at IS NULL
+        ORDER BY name ASC
+        LIMIT 1
+        """,
+        (current_user.current_tenant_id,),
+    )
+
+
+def _current_school_year_row(session, *, current_user: UserPublic):
+    current_school_year_id = getattr(current_user, "current_school_year_id", None)
+    if current_school_year_id:
+        row = fetch_one(
+            session,
+            f"""
+            SELECT {SCHOOL_YEAR_SELECT_COLUMNS}
+            FROM school_years
+            WHERE id = %s
+              AND tenant_id = %s
+            """,
+            (current_school_year_id, current_user.current_tenant_id),
+        )
+        if row:
+            return row
+
+    return fetch_one(
+        session,
+        f"""
+        SELECT {SCHOOL_YEAR_SELECT_COLUMNS}
+        FROM school_years
+        WHERE tenant_id = %s
+          AND archived_at IS NULL
+        ORDER BY is_current DESC, start_date DESC, name ASC
+        LIMIT 1
+        """,
+        (current_user.current_tenant_id,),
+    )
+
+
+def _current_school_calendar_row(session, *, current_user: UserPublic):
+    current_school_calendar_id = getattr(current_user, "current_school_calendar_id", None)
+    if current_school_calendar_id:
+        row = fetch_one(
+            session,
+            f"""
+            SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
+            FROM school_calendars
+            WHERE id = %s
+              AND tenant_id = %s
+            """,
+            (current_school_calendar_id, current_user.current_tenant_id),
+        )
+        if row:
+            return row
+
+    current_school_id = getattr(current_user, "current_school_id", None)
+    current_school_year_id = getattr(current_user, "current_school_year_id", None)
+    params: list[object] = [current_user.current_tenant_id]
+    conditions = ["tenant_id = %s"]
+    if current_school_id:
+        conditions.append("school_id = %s")
+        params.append(current_school_id)
+    if current_school_year_id:
+        conditions.append("calendar_id = %s")
+        params.append(current_school_year_id)
+
+    return fetch_one(
+        session,
+        f"""
+        SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
+        FROM school_calendars
+        WHERE {" AND ".join(conditions)}
+        ORDER BY name ASC
+        LIMIT 1
+        """,
+        tuple(params),
+    )
+
+
+def _ensure_school_read_access(session, *, current_user: UserPublic, school_id: str):
+    row = fetch_one(
+        session,
+        f"""
+        SELECT {SCHOOL_SELECT_COLUMNS}
+        FROM schools
+        WHERE id = %s
+          AND tenant_id = %s
+        """,
+        (school_id, current_user.current_tenant_id),
+    )
+    if not row:
+        raise _school_not_found()
+    return row
+
+
+def _ensure_school_year_read_access(session, *, current_user: UserPublic, school_year_id: str):
+    row = fetch_one(
+        session,
+        f"""
+        SELECT {SCHOOL_YEAR_SELECT_COLUMNS}
+        FROM school_years
+        WHERE id = %s
+          AND tenant_id = %s
+        """,
+        (school_year_id, current_user.current_tenant_id),
+    )
+    if not row:
+        raise _school_year_not_found()
+    return row
+
+
+def _ensure_school_calendar_read_access(session, *, current_user: UserPublic, school_calendar_id: str):
+    row = fetch_one(
+        session,
+        f"""
+        SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
+        FROM school_calendars
+        WHERE id = %s
+          AND tenant_id = %s
+        """,
+        (school_calendar_id, current_user.current_tenant_id),
+    )
+    if not row:
+        raise _school_calendar_not_found()
     return row
 
 
@@ -476,6 +659,9 @@ def set_current_tenant(
             ON CONFLICT (user_id) DO UPDATE
             SET default_tenant_id = EXCLUDED.default_tenant_id,
                 default_project_id = NULL,
+                default_school_id = NULL,
+                default_school_year_id = NULL,
+                default_school_calendar_id = NULL,
                 updated_at = now()
             """,
             (current_user.id, selection.tenant_id),
@@ -483,11 +669,24 @@ def set_current_tenant(
         execute_sql(
             session,
             """
-            INSERT INTO user_sessions (id, user_id, token_jti, current_tenant_id, current_project_id, expires_at)
-            VALUES (%s, %s, %s, %s, NULL, %s)
+            INSERT INTO user_sessions (
+                id,
+                user_id,
+                token_jti,
+                current_tenant_id,
+                current_project_id,
+                current_school_id,
+                current_school_year_id,
+                current_school_calendar_id,
+                expires_at
+            )
+            VALUES (%s, %s, %s, %s, NULL, NULL, NULL, NULL, %s)
             ON CONFLICT (token_jti) DO UPDATE
             SET current_tenant_id = EXCLUDED.current_tenant_id,
                 current_project_id = NULL,
+                current_school_id = NULL,
+                current_school_year_id = NULL,
+                current_school_calendar_id = NULL,
                 expires_at = EXCLUDED.expires_at,
                 updated_at = now()
             """,
@@ -599,6 +798,296 @@ def set_current_project(
         return project_from_row(row)
 
 
+def list_current_user_schools(*, current_user: UserPublic) -> list[SchoolPublic]:
+    with get_session() as session:
+        return [
+            school_from_row(row)
+            for row in fetch_all(
+                session,
+                f"""
+                SELECT {SCHOOL_SELECT_COLUMNS}
+                FROM schools
+                WHERE tenant_id = %s
+                  AND archived_at IS NULL
+                ORDER BY name ASC
+                """,
+                (current_user.current_tenant_id,),
+            )
+        ]
+
+
+def read_current_school(*, current_user: UserPublic) -> SchoolPublic:
+    with get_session() as session:
+        row = _current_school_row(session, current_user=current_user)
+        if not row:
+            raise _school_not_found()
+
+        return school_from_row(row)
+
+
+def set_current_school(
+    selection: CurrentSchoolUpdate,
+    *,
+    current_user: UserPublic,
+    token_jti: str,
+    expires_at: datetime,
+) -> SchoolPublic:
+    with get_session() as session:
+        row = _ensure_school_read_access(
+            session,
+            current_user=current_user,
+            school_id=selection.school_id,
+        )
+        if row["archived_at"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Archived school cannot be selected.",
+            )
+
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_preferences (user_id, default_tenant_id, default_school_id)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id) DO UPDATE
+            SET default_school_id = EXCLUDED.default_school_id,
+                default_school_calendar_id = NULL,
+                updated_at = now()
+            """,
+            (current_user.id, current_user.current_tenant_id, selection.school_id),
+        )
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_sessions (
+                id,
+                user_id,
+                token_jti,
+                current_tenant_id,
+                current_school_id,
+                current_school_calendar_id,
+                expires_at
+            )
+            VALUES (%s, %s, %s, %s, %s, NULL, %s)
+            ON CONFLICT (token_jti) DO UPDATE
+            SET current_school_id = EXCLUDED.current_school_id,
+                current_school_calendar_id = NULL,
+                expires_at = EXCLUDED.expires_at,
+                updated_at = now()
+            """,
+            (
+                generate_ulid(),
+                current_user.id,
+                token_jti,
+                current_user.current_tenant_id,
+                selection.school_id,
+                expires_at,
+            ),
+        )
+        session.commit()
+
+        return school_from_row(row)
+
+
+def list_current_user_school_years(*, current_user: UserPublic) -> list[SchoolYearPublic]:
+    with get_session() as session:
+        return [
+            school_year_from_row(row)
+            for row in fetch_all(
+                session,
+                f"""
+                SELECT {SCHOOL_YEAR_SELECT_COLUMNS}
+                FROM school_years
+                WHERE tenant_id = %s
+                  AND archived_at IS NULL
+                ORDER BY is_current DESC, start_date DESC, name ASC
+                """,
+                (current_user.current_tenant_id,),
+            )
+        ]
+
+
+def read_current_school_year(*, current_user: UserPublic) -> SchoolYearPublic:
+    with get_session() as session:
+        row = _current_school_year_row(session, current_user=current_user)
+        if not row:
+            raise _school_year_not_found()
+
+        return school_year_from_row(row)
+
+
+def set_current_school_year(
+    selection: CurrentSchoolYearUpdate,
+    *,
+    current_user: UserPublic,
+    token_jti: str,
+    expires_at: datetime,
+) -> SchoolYearPublic:
+    with get_session() as session:
+        row = _ensure_school_year_read_access(
+            session,
+            current_user=current_user,
+            school_year_id=selection.school_year_id,
+        )
+        if row["archived_at"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Archived school year cannot be selected.",
+            )
+
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_preferences (user_id, default_tenant_id, default_school_year_id)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id) DO UPDATE
+            SET default_school_year_id = EXCLUDED.default_school_year_id,
+                default_school_calendar_id = NULL,
+                updated_at = now()
+            """,
+            (current_user.id, current_user.current_tenant_id, selection.school_year_id),
+        )
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_sessions (
+                id,
+                user_id,
+                token_jti,
+                current_tenant_id,
+                current_school_year_id,
+                current_school_calendar_id,
+                expires_at
+            )
+            VALUES (%s, %s, %s, %s, %s, NULL, %s)
+            ON CONFLICT (token_jti) DO UPDATE
+            SET current_school_year_id = EXCLUDED.current_school_year_id,
+                current_school_calendar_id = NULL,
+                expires_at = EXCLUDED.expires_at,
+                updated_at = now()
+            """,
+            (
+                generate_ulid(),
+                current_user.id,
+                token_jti,
+                current_user.current_tenant_id,
+                selection.school_year_id,
+                expires_at,
+            ),
+        )
+        session.commit()
+
+        return school_year_from_row(row)
+
+
+def list_current_user_school_calendars(*, current_user: UserPublic) -> list[SchoolCalendarPublic]:
+    with get_session() as session:
+        params: list[object] = [current_user.current_tenant_id]
+        conditions = ["sc.tenant_id = %s"]
+        if getattr(current_user, "current_school_id", None):
+            conditions.append("sc.school_id = %s")
+            params.append(current_user.current_school_id)
+        if getattr(current_user, "current_school_year_id", None):
+            conditions.append("sc.calendar_id = %s")
+            params.append(current_user.current_school_year_id)
+
+        return [
+            school_calendar_from_row(row)
+            for row in fetch_all(
+                session,
+                f"""
+                SELECT sc.id, sc.tenant_id, sc.school_id, sc.calendar_id, sc.name, sc.created_at
+                FROM school_calendars sc
+                JOIN schools s ON s.id = sc.school_id
+                JOIN school_years sy ON sy.id = sc.calendar_id
+                WHERE {" AND ".join(conditions)}
+                  AND s.archived_at IS NULL
+                  AND sy.archived_at IS NULL
+                ORDER BY sc.name ASC
+                """,
+                tuple(params),
+            )
+        ]
+
+
+def read_current_school_calendar(*, current_user: UserPublic) -> SchoolCalendarPublic:
+    with get_session() as session:
+        row = _current_school_calendar_row(session, current_user=current_user)
+        if not row:
+            raise _school_calendar_not_found()
+
+        return school_calendar_from_row(row)
+
+
+def set_current_school_calendar(
+    selection: CurrentSchoolCalendarUpdate,
+    *,
+    current_user: UserPublic,
+    token_jti: str,
+    expires_at: datetime,
+) -> SchoolCalendarPublic:
+    with get_session() as session:
+        row = _ensure_school_calendar_read_access(
+            session,
+            current_user=current_user,
+            school_calendar_id=selection.school_calendar_id,
+        )
+        if getattr(current_user, "current_school_id", None) and str(row["school_id"]) != current_user.current_school_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="School calendar must match the current school.",
+            )
+        if (
+            getattr(current_user, "current_school_year_id", None)
+            and str(row["calendar_id"]) != current_user.current_school_year_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="School calendar must match the current school year.",
+            )
+
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_preferences (user_id, default_tenant_id, default_school_calendar_id)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id) DO UPDATE
+            SET default_school_calendar_id = EXCLUDED.default_school_calendar_id,
+                updated_at = now()
+            """,
+            (current_user.id, current_user.current_tenant_id, selection.school_calendar_id),
+        )
+        execute_sql(
+            session,
+            """
+            INSERT INTO user_sessions (
+                id,
+                user_id,
+                token_jti,
+                current_tenant_id,
+                current_school_calendar_id,
+                expires_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (token_jti) DO UPDATE
+            SET current_school_calendar_id = EXCLUDED.current_school_calendar_id,
+                expires_at = EXCLUDED.expires_at,
+                updated_at = now()
+            """,
+            (
+                generate_ulid(),
+                current_user.id,
+                token_jti,
+                current_user.current_tenant_id,
+                selection.school_calendar_id,
+                expires_at,
+            ),
+        )
+        session.commit()
+
+        return school_calendar_from_row(row)
+
+
 def list_current_project_issues(*, current_user: UserPublic) -> list[IssuePublic]:
     with get_session() as session:
         project_row = _current_project_row(session, current_user=current_user)
@@ -633,7 +1122,17 @@ def list_current_user_sessions(
         rows = fetch_all(
             session,
             """
-            SELECT id, token_jti, current_tenant_id, current_project_id, expires_at, created_at, updated_at
+            SELECT
+                id,
+                token_jti,
+                current_tenant_id,
+                current_project_id,
+                current_school_id,
+                current_school_year_id,
+                current_school_calendar_id,
+                expires_at,
+                created_at,
+                updated_at
             FROM user_sessions
             WHERE user_id = %s
               AND expires_at > now()
@@ -653,6 +1152,11 @@ def list_current_user_sessions(
             id=str(row["id"]),
             current_tenant_id=str(row["current_tenant_id"]),
             current_project_id=str(row["current_project_id"]) if row["current_project_id"] else None,
+            current_school_id=str(row["current_school_id"]) if row["current_school_id"] else None,
+            current_school_year_id=str(row["current_school_year_id"]) if row["current_school_year_id"] else None,
+            current_school_calendar_id=(
+                str(row["current_school_calendar_id"]) if row["current_school_calendar_id"] else None
+            ),
             is_current=row["token_jti"] == token_jti,
             expires_at=row["expires_at"],
             created_at=row["created_at"],
@@ -710,7 +1214,15 @@ def read_current_user_preferences(*, current_user: UserPublic) -> UserPreference
             VALUES (%s, %s)
             ON CONFLICT (user_id) DO UPDATE
             SET default_tenant_id = user_preferences.default_tenant_id
-            RETURNING user_id, default_tenant_id, default_project_id, created_at, updated_at
+            RETURNING
+                user_id,
+                default_tenant_id,
+                default_project_id,
+                default_school_id,
+                default_school_year_id,
+                default_school_calendar_id,
+                created_at,
+                updated_at
             """,
             (current_user.id, current_user.current_tenant_id),
         )
@@ -721,6 +1233,11 @@ def read_current_user_preferences(*, current_user: UserPublic) -> UserPreference
         user_id=str(row["user_id"]),
         default_tenant_id=str(row["default_tenant_id"]),
         default_project_id=str(row["default_project_id"]) if row["default_project_id"] else None,
+        default_school_id=str(row["default_school_id"]) if row["default_school_id"] else None,
+        default_school_year_id=str(row["default_school_year_id"]) if row["default_school_year_id"] else None,
+        default_school_calendar_id=(
+            str(row["default_school_calendar_id"]) if row["default_school_calendar_id"] else None
+        ),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -736,13 +1253,22 @@ def update_current_user_preferences(
         existing_preferences = fetch_one(
             session,
             """
-            SELECT default_project_id
+            SELECT
+                default_tenant_id,
+                default_project_id,
+                default_school_id,
+                default_school_year_id,
+                default_school_calendar_id
             FROM user_preferences
             WHERE user_id = %s
             """,
             (current_user.id,),
         )
         default_tenant_id = preferences.default_tenant_id or current_user.current_tenant_id
+        existing_default_tenant_id = (
+            str(existing_preferences["default_tenant_id"]) if existing_preferences else current_user.current_tenant_id
+        )
+        default_tenant_changed = default_tenant_id != existing_default_tenant_id
         _ensure_tenant_read_access(
             session,
             current_user=current_user,
@@ -760,7 +1286,7 @@ def update_current_user_preferences(
         default_project_id = (
             preferences.default_project_id
             if "default_project_id" in provided_fields
-            else (existing_preferences["default_project_id"] if existing_preferences else None)
+            else (None if default_tenant_changed else (existing_preferences["default_project_id"] if existing_preferences else None))
         )
         if default_project_id:
             project_row = fetch_one(
@@ -786,18 +1312,120 @@ def update_current_user_preferences(
                     detail="Archived project cannot be selected.",
                 )
 
+        default_school_id = (
+            preferences.default_school_id
+            if "default_school_id" in provided_fields
+            else (None if default_tenant_changed else (existing_preferences["default_school_id"] if existing_preferences else None))
+        )
+        if default_school_id:
+            school_row = fetch_one(
+                session,
+                f"""
+                SELECT {SCHOOL_SELECT_COLUMNS}
+                FROM schools
+                WHERE id = %s
+                  AND tenant_id = %s
+                """,
+                (default_school_id, default_tenant_id),
+            )
+            if not school_row:
+                raise _school_not_found()
+            if school_row["archived_at"]:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Archived school cannot be selected.",
+                )
+
+        default_school_year_id = (
+            preferences.default_school_year_id
+            if "default_school_year_id" in provided_fields
+            else (None if default_tenant_changed else (existing_preferences["default_school_year_id"] if existing_preferences else None))
+        )
+        if default_school_year_id:
+            school_year_row = fetch_one(
+                session,
+                f"""
+                SELECT {SCHOOL_YEAR_SELECT_COLUMNS}
+                FROM school_years
+                WHERE id = %s
+                  AND tenant_id = %s
+                """,
+                (default_school_year_id, default_tenant_id),
+            )
+            if not school_year_row:
+                raise _school_year_not_found()
+            if school_year_row["archived_at"]:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Archived school year cannot be selected.",
+                )
+
+        default_school_calendar_id = (
+            preferences.default_school_calendar_id
+            if "default_school_calendar_id" in provided_fields
+            else (None if default_tenant_changed else (existing_preferences["default_school_calendar_id"] if existing_preferences else None))
+        )
+        if default_school_calendar_id:
+            school_calendar_row = fetch_one(
+                session,
+                f"""
+                SELECT {SCHOOL_CALENDAR_SELECT_COLUMNS}
+                FROM school_calendars
+                WHERE id = %s
+                  AND tenant_id = %s
+                """,
+                (default_school_calendar_id, default_tenant_id),
+            )
+            if not school_calendar_row:
+                raise _school_calendar_not_found()
+            if default_school_id and str(school_calendar_row["school_id"]) != default_school_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Default school calendar must match the default school.",
+                )
+            if default_school_year_id and str(school_calendar_row["calendar_id"]) != default_school_year_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Default school calendar must match the default school year.",
+                )
+
         row = fetch_one(
             session,
             """
-            INSERT INTO user_preferences (user_id, default_tenant_id, default_project_id)
-            VALUES (%s, %s, %s)
+            INSERT INTO user_preferences (
+                user_id,
+                default_tenant_id,
+                default_project_id,
+                default_school_id,
+                default_school_year_id,
+                default_school_calendar_id
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (user_id) DO UPDATE
             SET default_tenant_id = EXCLUDED.default_tenant_id,
                 default_project_id = EXCLUDED.default_project_id,
+                default_school_id = EXCLUDED.default_school_id,
+                default_school_year_id = EXCLUDED.default_school_year_id,
+                default_school_calendar_id = EXCLUDED.default_school_calendar_id,
                 updated_at = now()
-            RETURNING user_id, default_tenant_id, default_project_id, created_at, updated_at
+            RETURNING
+                user_id,
+                default_tenant_id,
+                default_project_id,
+                default_school_id,
+                default_school_year_id,
+                default_school_calendar_id,
+                created_at,
+                updated_at
             """,
-            (current_user.id, default_tenant_id, default_project_id),
+            (
+                current_user.id,
+                default_tenant_id,
+                default_project_id,
+                default_school_id,
+                default_school_year_id,
+                default_school_calendar_id,
+            ),
         )
         session.commit()
 
@@ -806,6 +1434,11 @@ def update_current_user_preferences(
         user_id=str(row["user_id"]),
         default_tenant_id=str(row["default_tenant_id"]),
         default_project_id=str(row["default_project_id"]) if row["default_project_id"] else None,
+        default_school_id=str(row["default_school_id"]) if row["default_school_id"] else None,
+        default_school_year_id=str(row["default_school_year_id"]) if row["default_school_year_id"] else None,
+        default_school_calendar_id=(
+            str(row["default_school_calendar_id"]) if row["default_school_calendar_id"] else None
+        ),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
