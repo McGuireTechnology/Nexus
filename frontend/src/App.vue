@@ -173,7 +173,6 @@ const signUpForm = reactive({
 
 const tenantForm = reactive({
   name: '',
-  key: '',
 })
 
 const assetForm = reactive({
@@ -219,7 +218,6 @@ const assetTypeForm = reactive({
 
 const projectForm = reactive({
   name: '',
-  key: '',
   description: '',
 })
 
@@ -1338,8 +1336,8 @@ const selectedTenantRecord = computed(() =>
   null,
 )
 
-const selectedTenantFilterKey = computed(() =>
-  contextRecordKey(selectedTenantRecord.value, selectedTenantFilterLabel.value),
+const selectedTenantFilterDisplay = computed(() =>
+  selectedTenantRecord.value?.name || selectedTenantFilterLabel.value,
 )
 
 const projectFilterOptions = computed(() =>
@@ -1357,9 +1355,9 @@ const selectedProjectRecord = computed(() =>
   projects.value.find((project) => project.id === selectedProjectFilter.value) || null,
 )
 
-const selectedProjectFilterKey = computed(() =>
+const selectedProjectFilterDisplay = computed(() =>
   selectedProjectFilter.value
-    ? contextRecordKey(selectedProjectRecord.value, selectedProjectFilterLabel.value)
+    ? selectedProjectRecord.value?.name || selectedProjectFilterLabel.value
     : 'Project',
 )
 
@@ -1501,7 +1499,7 @@ const contextMenuGroups = computed(() => [
     shortLabel: 'Tenant',
     tone: 'tenant',
     currentLabel: selectedTenantFilterLabel.value,
-    currentKey: selectedTenantFilterKey.value,
+    currentDisplay: selectedTenantFilterDisplay.value,
     isSelected: Boolean(selectedTenantFilter.value),
     sections: tenantContextSections.value,
   },
@@ -1511,7 +1509,7 @@ const contextMenuGroups = computed(() => [
     shortLabel: 'Project',
     tone: 'project',
     currentLabel: selectedProjectFilter.value ? selectedProjectFilterLabel.value : 'No project selected',
-    currentKey: selectedProjectFilterKey.value,
+    currentDisplay: selectedProjectFilterDisplay.value,
     isSelected: Boolean(selectedProjectFilter.value),
     sections: projectContextSections.value,
   },
@@ -1521,7 +1519,7 @@ const contextMenuGroups = computed(() => [
     shortLabel: 'School',
     tone: 'school',
     currentLabel: selectedSchoolFilter.value ? selectedSchoolFilterLabel.value : 'No school selected',
-    currentKey: selectedSchoolFilterKey.value,
+    currentDisplay: selectedSchoolFilterKey.value,
     isSelected: Boolean(selectedSchoolFilter.value),
     sections: schoolContextSections.value,
   },
@@ -1531,7 +1529,7 @@ const contextMenuGroups = computed(() => [
     shortLabel: 'School Year',
     tone: 'school-year',
     currentLabel: selectedSchoolYearFilter.value ? selectedSchoolYearFilterLabel.value : 'No school year selected',
-    currentKey: selectedSchoolYearFilterKey.value,
+    currentDisplay: selectedSchoolYearFilterKey.value,
     isSelected: Boolean(selectedSchoolYearFilter.value),
     sections: schoolYearContextSections.value,
   },
@@ -1541,7 +1539,7 @@ const contextMenuGroups = computed(() => [
     shortLabel: 'School Calendar',
     tone: 'school-calendar',
     currentLabel: selectedSchoolCalendarFilter.value ? selectedSchoolCalendarFilterLabel.value : 'No calendar selected',
-    currentKey: selectedSchoolCalendarFilterKey.value,
+    currentDisplay: selectedSchoolCalendarFilterKey.value,
     isSelected: Boolean(selectedSchoolCalendarFilter.value),
     sections: schoolCalendarContextSections.value,
   },
@@ -1575,35 +1573,35 @@ const mePortalContextCards = computed(() => [
     id: 'tenant',
     label: 'Current tenant',
     value: selectedTenantFilterLabel.value,
-    key: selectedTenantFilterKey.value,
+    displayLabel: selectedTenantFilterDisplay.value,
     path: '/tenants',
   },
   {
     id: 'project',
     label: 'Current project',
     value: selectedProjectFilter.value ? selectedProjectFilterLabel.value : 'Not selected',
-    key: selectedProjectFilterKey.value,
+    displayLabel: selectedProjectFilterDisplay.value,
     path: '/projects',
   },
   {
     id: 'school',
     label: 'Current school',
     value: selectedSchoolFilter.value ? selectedSchoolFilterLabel.value : 'Not selected',
-    key: selectedSchoolFilterKey.value,
+    displayLabel: selectedSchoolFilterKey.value,
     path: '/schools',
   },
   {
     id: 'school-year',
     label: 'Current school year',
     value: selectedSchoolYearFilter.value ? selectedSchoolYearFilterLabel.value : 'Not selected',
-    key: selectedSchoolYearFilterKey.value,
+    displayLabel: selectedSchoolYearFilterKey.value,
     path: '/school-years',
   },
   {
     id: 'calendar',
     label: 'Current calendar',
     value: selectedSchoolCalendarFilter.value ? selectedSchoolCalendarFilterLabel.value : 'Not selected',
-    key: selectedSchoolCalendarFilterKey.value,
+    displayLabel: selectedSchoolCalendarFilterKey.value,
     path: '/school-calendars',
   },
 ])
@@ -2685,13 +2683,11 @@ async function createTenant() {
     await api.system.tenants.create(
       {
         name: tenantForm.name,
-        key: tenantForm.key.trim() || undefined,
       },
       { scoped: false },
     )
 
     tenantForm.name = ''
-    tenantForm.key = ''
     await loadCurrentUser()
   } catch (error) {
     setMessage(error.message)
@@ -2944,12 +2940,10 @@ async function createProject() {
   try {
     const createdProject = await api.projects.create({
       name: projectForm.name,
-      key: projectForm.key.trim() || undefined,
       description: projectForm.description || null,
     })
 
     projectForm.name = ''
-    projectForm.key = ''
     projectForm.description = ''
     await api.me.setCurrentProject({ project_id: createdProject.id })
     await loadProjectFilterOptions()
@@ -3562,7 +3556,7 @@ onUnmounted(() => {
               <component :is="group.icon" class="menu-icon" />
               <span class="top-menu-context-copy">
                 <span>{{ group.shortLabel }}</span>
-                <strong>{{ group.currentKey }}</strong>
+                <strong>{{ group.currentDisplay }}</strong>
               </span>
             </button>
             <div class="menu-popout top-menu-popout top-menu-popout--right menu-popout--context" role="menu" :aria-label="`${group.label} filter menu`">
@@ -4310,7 +4304,7 @@ onUnmounted(() => {
                 >
                   <CardHeader>
                     <p class="eyebrow">{{ context.label }}</p>
-                    <CardTitle class="me-context-title">{{ context.key }}</CardTitle>
+                    <CardTitle class="me-context-title">{{ context.displayLabel }}</CardTitle>
                     <CardDescription>{{ context.value }}</CardDescription>
                   </CardHeader>
                   <CardFooter>
@@ -5282,11 +5276,6 @@ onUnmounted(() => {
                     </Label>
 
                     <Label>
-                      Key
-                      <Input v-model="projectForm.key" autocomplete="off" maxlength="32" />
-                    </Label>
-
-                    <Label>
                       Description
                       <Input v-model="projectForm.description" autocomplete="off" maxlength="2000" />
                     </Label>
@@ -6110,11 +6099,6 @@ onUnmounted(() => {
                     <Label>
                       Name
                       <Input v-model="tenantForm.name" autocomplete="off" maxlength="120" required />
-                    </Label>
-
-                    <Label>
-                      Key
-                      <Input v-model="tenantForm.key" autocomplete="off" maxlength="32" />
                     </Label>
 
                     <Button :disabled="isLoading" type="submit">Add tenant</Button>

@@ -13,15 +13,13 @@ from backend.app.domain.projects import ProjectCreate, ProjectPublic, ProjectUpd
 from backend.app.domain.service import IssueCreate, IssuePublic
 from backend.app.domain.users import GroupPublic, UserPublic
 from backend.app.ids import generate_ulid
-from backend.app.keys import object_key
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import group_from_row, project_from_row
 from backend.app.infrastructure.mappers.service import issue_from_row
 
 
-PROJECT_SELECT_COLUMNS = "id, tenant_id, name, key, description, archived_at, created_at"
+PROJECT_SELECT_COLUMNS = "id, tenant_id, name, description, archived_at, created_at"
 TENANT_PROJECT_NAME = "Tenant Project"
-TENANT_PROJECT_KEY = "TENANT"
 TENANT_PROJECT_DESCRIPTION = "Default project for tenant-level work."
 
 
@@ -33,11 +31,10 @@ def ensure_tenant_project(session, tenant_id: str):
     row = fetch_one(
         session,
         f"""
-        INSERT INTO projects (id, tenant_id, name, key, description)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO projects (id, tenant_id, name, description)
+        VALUES (%s, %s, %s, %s)
         ON CONFLICT (tenant_id, name) DO UPDATE
-        SET key = EXCLUDED.key,
-            description = COALESCE(projects.description, EXCLUDED.description),
+        SET description = COALESCE(projects.description, EXCLUDED.description),
             updated_at = now()
         RETURNING {PROJECT_SELECT_COLUMNS}
         """,
@@ -45,7 +42,6 @@ def ensure_tenant_project(session, tenant_id: str):
             generate_ulid(),
             tenant_id,
             TENANT_PROJECT_NAME,
-            TENANT_PROJECT_KEY,
             TENANT_PROJECT_DESCRIPTION,
         ),
     )
@@ -111,15 +107,14 @@ def create_project(
             created_project_row = fetch_one(
                 session,
                 f"""
-                INSERT INTO projects (id, tenant_id, name, key, description)
-                VALUES (%s, %s, %s, %s, %s)
+                INSERT INTO projects (id, tenant_id, name, description)
+                VALUES (%s, %s, %s, %s)
                 RETURNING {PROJECT_SELECT_COLUMNS}
                 """,
                 (
                     generate_ulid(),
                     current_user.current_tenant_id,
                     project.name.strip(),
-                    object_key(project.key, project.name),
                     project.description.strip() if project.description else None,
                 ),
             )
@@ -181,7 +176,6 @@ def update_project(
         existing = _read_project_for_write(session, project_id=project_id, tenant_id=tenant_id)
         provided_fields = getattr(project, "model_fields_set", getattr(project, "__fields_set__", set()))
         name = project.name.strip() if project.name is not None else existing["name"]
-        key = object_key(project.key, name) if project.key is not None else existing["key"]
         description = (
             project.description.strip()
             if project.description
@@ -194,11 +188,11 @@ def update_project(
                 session,
                 f"""
                 UPDATE projects
-                SET name = %s, key = %s, description = %s, updated_at = now()
+                SET name = %s, description = %s, updated_at = now()
                 WHERE id = %s AND tenant_id = %s
                 RETURNING {PROJECT_SELECT_COLUMNS}
                 """,
-                (name, key, description, project_id, tenant_id),
+                (name, description, project_id, tenant_id),
             )
             session.commit()
         except IntegrityError as exc:

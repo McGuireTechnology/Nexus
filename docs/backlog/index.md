@@ -24,6 +24,28 @@ Core platform expansion. This item represents the foundational work to support t
 
 Docs and deploy guidance. Continue improving project documentation and deployment references to reflect Nexus changes.
 
+### Repository health and next work review
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Repo review follow-up. After the API and shell restructuring, the next work should harden the platform, finish current cleanup, and turn broad endpoint coverage into polished workflows.
+
+- Add automated validation: introduce backend route/import tests, migration smoke tests, frontend build checks, and a repeatable script that can run before release commits.
+- Clean generated artifacts and ignores: confirm `__pycache__`, `.pytest_cache`, frontend/docs build output, and local dependency folders are ignored and keep the workspace free of generated files.
+- Update docs taxonomy: refresh README and developer docs so modules read as System, Projects, Education, Assets, Census, Configurations, and Locations; remove stale Census Edu, Users-only, Service-module, Directory, Access, Workspace, and API Suite language where it no longer matches the product.
+- Complete frontend endpoint workflows: build real UI for issue comments, attachments, links, history, activity, watchers, issue catalog objects, configuration relationships, person identity contacts, contact ordering, school lifecycle actions, asset assignment close, and group memberships instead of only having API client coverage.
+- Split the frontend shell: break the large `App.vue` surface into package navigation, context controls, auth/session, object workspace, and per-module feature components so future UI changes are easier to reason about.
+- Make search functional: wire the global top-bar search and master-view search to actual filtering or query-backed results, including scoped context awareness.
+- Audit API ownership and tags: verify every related-object endpoint is owned by the secondary object's package where intended and tagged as `<Package>: <Object>` for every referenced object.
+- Harden tenancy and access control: add focused tests for tenant scope headers, current/default tenant/project/school preferences, admin-only writes, group memberships, and Global tenant visibility.
+- Normalize REST conventions: finish aligning `PUT` versus `PATCH`, lifecycle actions, list/read/create/update/delete shape, and related-resource delete URLs across modules.
+- Improve object detail experiences: add related-record panes, lifecycle action buttons, archive/restore visibility, empty states, and edit/create modes consistently across all master/detail pages.
+- Decide the Apple client path: either define the Apple app as an active client with a short roadmap or keep it explicitly minimal so it does not drift as an unexplained project artifact.
+- Expand seed/demo data: provide useful tenants, projects, schools, calendars, people, assets, issues, and relationships so the UI can be reviewed without manual data entry.
+
 ### Backend API refinement
 
 ![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
@@ -121,4 +143,4 @@ Education backend consolidation. Moved school-related route adapters into the `e
 ![Impact](https://img.shields.io/badge/Impact-High-red)
 ![Created](https://img.shields.io/badge/Created-2026--07--03-4b5563)
 
-System and API-suite consolidation. Folded users, groups, tenants, sessions, preferences, and health into the `system` API package; added key-backed tenant/project/school context objects; expanded `/me` context endpoints; and reworked the frontend shell around package navigation pages, categorized popovers, context filters, and compact master/detail workspaces.
+System and API-suite consolidation. Folded users, groups, tenants, sessions, preferences, and health into the `system` API package; added key-backed school context objects; expanded `/me` context endpoints; and reworked the frontend shell around package navigation pages, categorized popovers, context filters, and compact master/detail workspaces.

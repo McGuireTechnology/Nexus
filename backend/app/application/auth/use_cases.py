@@ -20,7 +20,6 @@ from backend.app.domain.users import UserCreate, UserPublic
 from backend.app.ids import generate_ulid
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import user_from_row
-from backend.app.keys import object_key
 
 
 password_hash = PasswordHash((Argon2Hasher(),))
@@ -118,11 +117,11 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
             created_tenant_row = fetch_one(
                 session,
                 """
-                INSERT INTO tenants (id, name, key)
-                VALUES (%s, %s, %s)
-                RETURNING id, name, key, created_at
+                INSERT INTO tenants (id, name)
+                VALUES (%s, %s)
+                RETURNING id, name, created_at
                 """,
-                (generate_ulid(), tenant_name, object_key(None, username)),
+                (generate_ulid(), tenant_name),
             )
 
             tenant_admin_group_id, tenant_users_group_id = ensure_tenant_default_groups(
@@ -280,7 +279,7 @@ def get_tenant_scope(current_user: UserPublic) -> TenantScopePublic:
         tenant_rows = fetch_all(
             session,
             """
-            SELECT id, name, key
+            SELECT id, name
             FROM tenants
             WHERE id = ANY(%s)
             ORDER BY name ASC
@@ -293,7 +292,6 @@ def get_tenant_scope(current_user: UserPublic) -> TenantScopePublic:
             {
                 "id": str(row["id"]),
                 "name": row["name"],
-                "key": row["key"],
             }
             for row in tenant_rows
         ],

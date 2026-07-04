@@ -16,7 +16,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 ROOT_TENANT_ID = "00000000000000000000000000"
 TENANT_PROJECT_NAME = "Tenant Project"
-TENANT_PROJECT_KEY = "TENANT"
 TENANT_PROJECT_DESCRIPTION = "Default project for tenant-level work."
 
 
@@ -25,24 +24,21 @@ def upgrade() -> None:
         f"""
         UPDATE tenants
         SET name = 'Global Tenant',
-            key = 'GLOBAL',
             updated_at = now()
         WHERE id = '{ROOT_TENANT_ID}'
         """
     )
     op.execute(
         f"""
-        INSERT INTO projects (id, tenant_id, name, key, description)
+        INSERT INTO projects (id, tenant_id, name, description)
         SELECT
             left(md5(t.id || '-tenant-project'), 26),
             t.id,
             '{TENANT_PROJECT_NAME}',
-            '{TENANT_PROJECT_KEY}',
             '{TENANT_PROJECT_DESCRIPTION}'
         FROM tenants t
         ON CONFLICT (tenant_id, name) DO UPDATE
-        SET key = EXCLUDED.key,
-            description = COALESCE(projects.description, EXCLUDED.description),
+        SET description = COALESCE(projects.description, EXCLUDED.description),
             updated_at = now()
         """
     )
@@ -75,7 +71,6 @@ def downgrade() -> None:
         f"""
         DELETE FROM projects
         WHERE name = '{TENANT_PROJECT_NAME}'
-          AND key = '{TENANT_PROJECT_KEY}'
           AND description = '{TENANT_PROJECT_DESCRIPTION}'
         """
     )
@@ -83,7 +78,6 @@ def downgrade() -> None:
         f"""
         UPDATE tenants
         SET name = 'Shared Tenant',
-            key = 'SharedTenant',
             updated_at = now()
         WHERE id = '{ROOT_TENANT_ID}'
         """

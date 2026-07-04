@@ -49,15 +49,9 @@ def _add_key(table: str, scope_column: str | None = None) -> None:
 
 
 def upgrade() -> None:
-    _add_key("tenants")
-    for table in ("projects", "schools", "school_years", "school_calendars"):
+    for table in ("schools", "school_years", "school_calendars"):
         _add_key(table, "tenant_id")
 
-    op.execute("UPDATE projects SET key = 'TECH' WHERE name = 'Technology Service'")
-    op.execute("UPDATE projects SET key = 'MAINT' WHERE name = 'Maintenance Service'")
-
-    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS tenants_key_key ON tenants(key)")
-    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS projects_tenant_key_key ON projects(tenant_id, key)")
     op.execute("CREATE UNIQUE INDEX IF NOT EXISTS schools_tenant_key_key ON schools(tenant_id, key)")
     op.execute("CREATE UNIQUE INDEX IF NOT EXISTS school_years_tenant_key_key ON school_years(tenant_id, key)")
     op.execute(
@@ -69,8 +63,6 @@ def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS school_calendars_tenant_key_key")
     op.execute("DROP INDEX IF EXISTS school_years_tenant_key_key")
     op.execute("DROP INDEX IF EXISTS schools_tenant_key_key")
-    op.execute("DROP INDEX IF EXISTS projects_tenant_key_key")
-    op.execute("DROP INDEX IF EXISTS tenants_key_key")
 
-    for table in ("school_calendars", "school_years", "schools", "projects", "tenants"):
+    for table in ("school_calendars", "school_years", "schools"):
         op.execute(f"ALTER TABLE {table} DROP COLUMN IF EXISTS key")
