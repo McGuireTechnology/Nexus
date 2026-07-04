@@ -5,8 +5,6 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from backend.app.application import assets as asset_use_cases
 from backend.app.application.auth import get_current_tenant_admin, get_current_user
 from backend.app.domain.assets import (
-    AssetAssignmentCreate,
-    AssetAssignmentPublic,
     AssetCreate,
     AssetPublic,
     AssetUpdate,
@@ -14,7 +12,7 @@ from backend.app.domain.assets import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["assets"])
+router = APIRouter(tags=["Assets: Assets"])
 
 
 @router.get("/assets", response_model=list[AssetPublic])
@@ -159,35 +157,5 @@ def mark_asset_stolen(
         status_value="stolen",
         timestamp_column="stolen_at",
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-
-
-@router.get("/assets/{asset_id}/assignments", response_model=list[AssetAssignmentPublic])
-def list_assignments_for_asset(
-    asset_id: str,
-    request: Request,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return asset_use_cases.list_assignments_for_asset(
-        asset_id,
-        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-
-
-@router.post(
-    "/assets/{asset_id}/assignments",
-    response_model=AssetAssignmentPublic,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_assignment_for_asset(
-    asset_id: str,
-    assignment: AssetAssignmentCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
-):
-    return asset_use_cases.create_assignment_for_asset(
-        asset_id,
-        assignment,
         current_user=current_user,
     )

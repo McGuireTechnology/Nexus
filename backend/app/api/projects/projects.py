@@ -5,11 +5,10 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from backend.app.application import projects as project_use_cases
 from backend.app.application.auth import get_current_tenant_admin, get_current_user
 from backend.app.domain.projects import ProjectCreate, ProjectPublic, ProjectUpdate
-from backend.app.domain.service import IssueCreate, IssuePublic
-from backend.app.domain.users import GroupPublic, UserPublic
+from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["projects"])
+router = APIRouter(tags=["Projects: Projects"])
 
 
 @router.get("/projects", response_model=list[ProjectPublic])
@@ -77,45 +76,6 @@ def restore_project(project_id: str, request: Request, current_user: Annotated[U
     return project_use_cases.set_project_archived(
         project_id,
         archived=False,
-        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-
-
-@router.get("/projects/{project_id}/issues", response_model=list[IssuePublic])
-def list_project_issues(
-    project_id: str,
-    request: Request,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return project_use_cases.list_project_issues(
-        project_id,
-        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-
-
-@router.post("/projects/{project_id}/issues", response_model=IssuePublic, status_code=status.HTTP_201_CREATED)
-def create_project_issue(
-    project_id: str,
-    issue: IssueCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
-):
-    return project_use_cases.create_project_issue(
-        project_id,
-        issue,
-        current_user=current_user,
-    )
-
-
-@router.get("/projects/{project_id}/groups", response_model=list[GroupPublic])
-def list_project_groups(
-    project_id: str,
-    request: Request,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return project_use_cases.list_project_groups(
-        project_id,
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
         current_user=current_user,
     )

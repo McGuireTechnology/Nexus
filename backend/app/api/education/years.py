@@ -8,7 +8,7 @@ from backend.app.domain.schools import SchoolYearCreate, SchoolYearPublic, Schoo
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["school-years"])
+router = APIRouter(tags=["Education: School Years"])
 
 
 @router.get("/school-years", response_model=list[SchoolYearPublic])

@@ -88,12 +88,37 @@ export function createApiSuite(request, { authHeaders, scopedAuthHeaders }) {
   const schoolYears = createLifecycleResource(send, '/school-years')
   const tenants = createLifecycleResource(send, '/tenants')
   const users = createResource(send, '/users')
+  const systemResources = {
+    tenants: {
+      ...tenants,
+      groups: (tenantId, options) => send('GET', `/tenants/${encodeURIComponent(tenantId)}/groups`, options),
+    },
+    users: {
+      ...users,
+      deactivate: (userId, options) => users.action(userId, 'deactivate', options),
+      restore: (userId, options) => users.action(userId, 'restore', options),
+      groups: (userId, options) => send('GET', `/users/${encodeURIComponent(userId)}/groups`, options),
+      addGroup: (userId, body, options) => send('POST', `/users/${encodeURIComponent(userId)}/groups`, { ...options, body }),
+      removeGroup: (userId, groupId, options) => send('DELETE', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupId)}`, options),
+    },
+    groups: {
+      ...groups,
+      memberships: (groupId, options) => send('GET', `/groups/${encodeURIComponent(groupId)}/memberships`, options),
+      addMembership: (groupId, body, options) => send('POST', `/groups/${encodeURIComponent(groupId)}/memberships`, { ...options, body }),
+      removeMembership: (groupId, membershipId, options) => send(
+        'DELETE',
+        `/groups/${encodeURIComponent(groupId)}/memberships/${encodeURIComponent(membershipId)}`,
+        options,
+      ),
+    },
+  }
 
   return {
     send,
     system: {
       root: () => send('GET', '/', { scoped: false }),
       health: () => send('GET', '/health', { scoped: false }),
+      ...systemResources,
     },
     me: {
       read: () => send('GET', '/me', { includeTenantFilter: false }),
@@ -126,28 +151,9 @@ export function createApiSuite(request, { authHeaders, scopedAuthHeaders }) {
       preferences: () => send('GET', '/me/preferences', { includeTenantFilter: false }),
       updatePreferences: (body) => send('PATCH', '/me/preferences', { body, includeTenantFilter: false }),
     },
-    tenants: {
-      ...tenants,
-      groups: (tenantId, options) => send('GET', `/tenants/${encodeURIComponent(tenantId)}/groups`, options),
-    },
-    users: {
-      ...users,
-      deactivate: (userId, options) => users.action(userId, 'deactivate', options),
-      restore: (userId, options) => users.action(userId, 'restore', options),
-      groups: (userId, options) => send('GET', `/users/${encodeURIComponent(userId)}/groups`, options),
-      addGroup: (userId, body, options) => send('POST', `/users/${encodeURIComponent(userId)}/groups`, { ...options, body }),
-      removeGroup: (userId, groupId, options) => send('DELETE', `/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupId)}`, options),
-    },
-    groups: {
-      ...groups,
-      memberships: (groupId, options) => send('GET', `/groups/${encodeURIComponent(groupId)}/memberships`, options),
-      addMembership: (groupId, body, options) => send('POST', `/groups/${encodeURIComponent(groupId)}/memberships`, { ...options, body }),
-      removeMembership: (groupId, membershipId, options) => send(
-        'DELETE',
-        `/groups/${encodeURIComponent(groupId)}/memberships/${encodeURIComponent(membershipId)}`,
-        options,
-      ),
-    },
+    tenants: systemResources.tenants,
+    users: systemResources.users,
+    groups: systemResources.groups,
     assets: {
       ...assets,
       retire: (assetId, options) => assets.action(assetId, 'retire', options),

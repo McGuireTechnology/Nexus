@@ -18,6 +18,7 @@ def school_from_row(row: Mapping[str, Any]) -> SchoolPublic:
         id=str(row["id"]),
         tenant_id=str(row["tenant_id"]),
         name=row["name"],
+        key=row["key"],
         archived_at=row["archived_at"],
         created_at=row["created_at"],
     )
@@ -28,6 +29,7 @@ def school_year_from_row(row: Mapping[str, Any]) -> SchoolYearPublic:
         id=str(row["id"]),
         tenant_id=str(row["tenant_id"]),
         name=row["name"],
+        key=row["key"],
         start=row["start_date"],
         end=row["end_date"],
         archived_at=row["archived_at"],
@@ -43,6 +45,7 @@ def school_calendar_from_row(row: Mapping[str, Any]) -> SchoolCalendarPublic:
         school_id=str(row["school_id"]),
         calendar_id=str(row["calendar_id"]),
         name=row["name"],
+        key=row["key"],
         created_at=row["created_at"],
     )
 

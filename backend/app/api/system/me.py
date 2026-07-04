@@ -15,10 +15,10 @@ from backend.app.application.auth import (
 from backend.app.application.auth.tokens import decode_token
 from backend.app.domain.auth import SignOutResponse, TokenResponse
 from backend.app.domain.tenants import UserPreferencePublic, UserPreferenceUpdate, UserSessionPublic
-from backend.app.domain.users import GroupPublic, UserCreate, UserPublic
+from backend.app.domain.users import UserCreate, UserPublic
 
 
-router = APIRouter(tags=["me"])
+router = APIRouter(tags=["System: Me"])
 
 
 def _token_jti(request: Request, bearer_token: str | None) -> str:
@@ -66,14 +66,7 @@ def read_me(
     return current_user
 
 
-@router.get("/me/groups", response_model=list[GroupPublic])
-def list_current_user_groups(
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return tenant_use_cases.list_current_user_groups(current_user=current_user)
-
-
-@router.get("/me/sessions", response_model=list[UserSessionPublic])
+@router.get("/me/sessions", response_model=list[UserSessionPublic], tags=["System: Sessions"])
 def list_current_user_sessions(
     request: Request,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
@@ -85,7 +78,7 @@ def list_current_user_sessions(
     )
 
 
-@router.delete("/me/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/me/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["System: Sessions"])
 def delete_current_user_session(
     session_id: str,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
@@ -97,14 +90,14 @@ def delete_current_user_session(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/me/preferences", response_model=UserPreferencePublic)
+@router.get("/me/preferences", response_model=UserPreferencePublic, tags=["System: Preferences"])
 def read_current_user_preferences(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.read_current_user_preferences(current_user=current_user)
 
 
-@router.patch("/me/preferences", response_model=UserPreferencePublic)
+@router.patch("/me/preferences", response_model=UserPreferencePublic, tags=["System: Preferences"])
 def update_current_user_preferences(
     preferences: UserPreferenceUpdate,
     current_user: Annotated[UserPublic, Depends(get_current_user)],

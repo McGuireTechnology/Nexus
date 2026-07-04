@@ -12,7 +12,7 @@ from backend.app.domain.schools import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["school-enrollments"])
+router = APIRouter(tags=["Education: School Enrollments"])
 
 
 @router.get("/school-enrollments", response_model=list[SchoolEnrollmentPublic])
@@ -145,7 +145,7 @@ def transfer_school_enrollment(
     )
 
 
-@router.get("/persons/{person_id}/school-enrollments", response_model=list[SchoolEnrollmentPublic])
+@router.get("/persons/{person_id}/school-enrollments", response_model=list[SchoolEnrollmentPublic], tags=["Census: Persons"])
 def list_school_enrollments_for_person(
     person_id: str,
     request: Request,
@@ -161,6 +161,7 @@ def list_school_enrollments_for_person(
 @router.get(
     "/school-calendars/{school_calendar_id}/enrollments",
     response_model=list[SchoolEnrollmentPublic],
+    tags=["Education: School Calendars"],
 )
 def list_school_enrollments_for_calendar(
     school_calendar_id: str,
@@ -178,6 +179,7 @@ def list_school_enrollments_for_calendar(
     "/school-calendars/{school_calendar_id}/enrollments",
     response_model=SchoolEnrollmentPublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["Education: School Calendars"],
 )
 def create_school_enrollment_for_calendar(
     school_calendar_id: str,
@@ -193,7 +195,7 @@ def create_school_enrollment_for_calendar(
     )
 
 
-@router.get("/schools/{school_id}/enrollments", response_model=list[SchoolEnrollmentPublic])
+@router.get("/schools/{school_id}/enrollments", response_model=list[SchoolEnrollmentPublic], tags=["Education: Schools"])
 def list_school_enrollments_for_school(
     school_id: str,
     request: Request,
@@ -206,7 +208,11 @@ def list_school_enrollments_for_school(
     )
 
 
-@router.get("/school-years/{school_year_id}/enrollments", response_model=list[SchoolEnrollmentPublic])
+@router.get(
+    "/school-years/{school_year_id}/enrollments",
+    response_model=list[SchoolEnrollmentPublic],
+    tags=["Education: School Years"],
+)
 def list_school_enrollments_for_school_year(
     school_year_id: str,
     request: Request,

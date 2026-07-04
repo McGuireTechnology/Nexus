@@ -113,3 +113,12 @@ Project service organization. Added Projects as the core organizing object for i
 ![Created](https://img.shields.io/badge/Created-2026--07--01-4b5563)
 
 Education backend consolidation. Moved school-related route adapters into the `education` API package, expanded education LCRUD and lifecycle endpoints, added school grade levels and employment assignment types, and documented the package boundary.
+
+### System API and frontend navigation consolidation
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--03-4b5563)
+
+System and API-suite consolidation. Folded users, groups, tenants, sessions, preferences, and health into the `system` API package; added key-backed tenant/project/school context objects; expanded `/me` context endpoints; and reworked the frontend shell around package navigation pages, categorized popovers, context filters, and compact master/detail workspaces.

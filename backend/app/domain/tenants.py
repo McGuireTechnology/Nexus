@@ -5,10 +5,12 @@ from pydantic import BaseModel, Field
 
 class TenantCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class TenantUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class CurrentTenantUpdate(BaseModel):
@@ -66,6 +68,7 @@ class UserSessionPublic(BaseModel):
 class TenantPublic(BaseModel):
     id: str
     name: str
+    key: str
     tenant_admin_group_id: str
     tenant_users_group_id: str
     archived_at: datetime | None
@@ -75,6 +78,7 @@ class TenantPublic(BaseModel):
 class TenantScopeOption(BaseModel):
     id: str
     name: str
+    key: str
 
 
 class TenantScopePublic(BaseModel):

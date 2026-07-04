@@ -8,7 +8,7 @@ from backend.app.domain.assets import AssetTypeCreate, AssetTypePublic
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter()
+router = APIRouter(tags=["Assets: Types"])
 
 
 @router.get("/asset-types", response_model=list[AssetTypePublic])

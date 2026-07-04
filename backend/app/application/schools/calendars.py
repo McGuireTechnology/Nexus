@@ -10,11 +10,12 @@ from backend.app.application.tenancy import (
 from backend.app.domain.schools import SchoolCalendarCreate, SchoolCalendarPublic
 from backend.app.domain.users import UserPublic
 from backend.app.ids import generate_ulid
+from backend.app.keys import object_key
 from backend.app.infrastructure.database import fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import school_calendar_from_row
 
 
-SCHOOL_CALENDAR_SELECT_COLUMNS = "id, tenant_id, school_id, calendar_id, name, created_at"
+SCHOOL_CALENDAR_SELECT_COLUMNS = "id, tenant_id, school_id, calendar_id, name, key, created_at"
 
 
 def list_school_calendars(
@@ -78,9 +79,9 @@ def create_school_calendar(
             created_school_calendar_row = fetch_one(
                 session,
                 """
-                INSERT INTO school_calendars (id, tenant_id, school_id, calendar_id, name)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, tenant_id, school_id, calendar_id, name, created_at
+                INSERT INTO school_calendars (id, tenant_id, school_id, calendar_id, name, key)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING {SCHOOL_CALENDAR_SELECT_COLUMNS}
                 """,
                 (
                     generate_ulid(),
@@ -88,6 +89,7 @@ def create_school_calendar(
                     school_calendar.school_id,
                     school_calendar.calendar_id,
                     school_calendar.name.strip(),
+                    object_key(school_calendar.key, school_calendar.name),
                 ),
             )
             session.commit()

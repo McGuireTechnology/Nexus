@@ -13,11 +13,12 @@ from backend.app.application.schools.common import (
 from backend.app.domain.schools import SchoolCreate, SchoolPublic, SchoolUpdate
 from backend.app.domain.users import UserPublic
 from backend.app.ids import generate_ulid
+from backend.app.keys import object_key
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import school_from_row
 
 
-SCHOOL_SELECT_COLUMNS = "id, tenant_id, name, archived_at, created_at"
+SCHOOL_SELECT_COLUMNS = "id, tenant_id, name, key, archived_at, created_at"
 
 
 def list_schools(*, tenant_filter: str | None, current_user: UserPublic) -> list[SchoolPublic]:
@@ -32,7 +33,7 @@ def list_schools(*, tenant_filter: str | None, current_user: UserPublic) -> list
             for row in fetch_all(
                 session,
                 """
-                SELECT id, tenant_id, name, archived_at, created_at
+                SELECT {SCHOOL_SELECT_COLUMNS}
                 FROM schools
                 WHERE tenant_id = ANY(%s)
                 ORDER BY name ASC
@@ -60,11 +61,11 @@ def create_school(
             created_school_row = fetch_one(
                 session,
                 """
-                INSERT INTO schools (id, tenant_id, name)
-                VALUES (%s, %s, %s)
-                RETURNING id, tenant_id, name, archived_at, created_at
+                INSERT INTO schools (id, tenant_id, name, key)
+                VALUES (%s, %s, %s, %s)
+                RETURNING {SCHOOL_SELECT_COLUMNS}
                 """,
-                (generate_ulid(), tenant_id, school.name.strip()),
+                (generate_ulid(), tenant_id, school.name.strip(), object_key(school.key, school.name)),
             )
             session.commit()
         except IntegrityError as exc:
@@ -127,16 +128,17 @@ def update_school(
             resource="School",
         )
         name = school.name.strip() if school.name is not None else existing["name"]
+        key = object_key(school.key, name) if school.key is not None else existing["key"]
         try:
             row = fetch_one(
                 session,
                 f"""
                 UPDATE schools
-                SET name = %s, updated_at = now()
+                SET name = %s, key = %s, updated_at = now()
                 WHERE id = %s AND tenant_id = %s
                 RETURNING {SCHOOL_SELECT_COLUMNS}
                 """,
-                (name, school_id, tenant_id),
+                (name, key, school_id, tenant_id),
             )
             session.commit()
         except IntegrityError as exc:

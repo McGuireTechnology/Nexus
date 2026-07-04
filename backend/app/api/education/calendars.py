@@ -8,7 +8,7 @@ from backend.app.domain.schools import SchoolCalendarCreate, SchoolCalendarPubli
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["school-calendars"])
+router = APIRouter(tags=["Education: School Calendars"])
 
 
 @router.get("/school-calendars", response_model=list[SchoolCalendarPublic])
@@ -39,7 +39,7 @@ def create_school_calendar(
     )
 
 
-@router.get("/schools/{school_id}/calendars", response_model=list[SchoolCalendarPublic])
+@router.get("/schools/{school_id}/calendars", response_model=list[SchoolCalendarPublic], tags=["Education: Schools"])
 def list_school_calendars_for_school(
     school_id: str,
     request: Request,
@@ -56,6 +56,7 @@ def list_school_calendars_for_school(
     "/schools/{school_id}/calendars",
     response_model=SchoolCalendarPublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["Education: Schools"],
 )
 def create_school_calendar_for_school(
     school_id: str,
@@ -71,7 +72,11 @@ def create_school_calendar_for_school(
     )
 
 
-@router.get("/school-years/{school_year_id}/calendars", response_model=list[SchoolCalendarPublic])
+@router.get(
+    "/school-years/{school_year_id}/calendars",
+    response_model=list[SchoolCalendarPublic],
+    tags=["Education: School Years"],
+)
 def list_school_calendars_for_school_year(
     school_year_id: str,
     request: Request,

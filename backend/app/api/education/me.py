@@ -15,7 +15,7 @@ from backend.app.domain.tenants import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["me"])
+router = APIRouter(tags=["System: Me"])
 
 
 def _token_jti(request: Request, bearer_token: str | None) -> str:
@@ -28,21 +28,21 @@ def _token_expires_at(request: Request, bearer_token: str | None) -> datetime:
     return datetime.fromtimestamp(decode_token(token)["exp"], tz=timezone.utc)
 
 
-@router.get("/me/schools", response_model=list[SchoolPublic])
+@router.get("/me/schools", response_model=list[SchoolPublic], tags=["Education: Schools"])
 def list_current_user_schools(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.list_current_user_schools(current_user=current_user)
 
 
-@router.get("/me/current-school", response_model=SchoolPublic)
+@router.get("/me/current-school", response_model=SchoolPublic, tags=["Education: Schools"])
 def read_current_school(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.read_current_school(current_user=current_user)
 
 
-@router.post("/me/current-school", response_model=SchoolPublic)
+@router.post("/me/current-school", response_model=SchoolPublic, tags=["Education: Schools"])
 def set_current_school(
     selection: CurrentSchoolUpdate,
     request: Request,
@@ -57,21 +57,21 @@ def set_current_school(
     )
 
 
-@router.get("/me/school-years", response_model=list[SchoolYearPublic])
+@router.get("/me/school-years", response_model=list[SchoolYearPublic], tags=["Education: School Years"])
 def list_current_user_school_years(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.list_current_user_school_years(current_user=current_user)
 
 
-@router.get("/me/current-school-year", response_model=SchoolYearPublic)
+@router.get("/me/current-school-year", response_model=SchoolYearPublic, tags=["Education: School Years"])
 def read_current_school_year(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.read_current_school_year(current_user=current_user)
 
 
-@router.post("/me/current-school-year", response_model=SchoolYearPublic)
+@router.post("/me/current-school-year", response_model=SchoolYearPublic, tags=["Education: School Years"])
 def set_current_school_year(
     selection: CurrentSchoolYearUpdate,
     request: Request,
@@ -86,21 +86,21 @@ def set_current_school_year(
     )
 
 
-@router.get("/me/school-calendars", response_model=list[SchoolCalendarPublic])
+@router.get("/me/school-calendars", response_model=list[SchoolCalendarPublic], tags=["Education: School Calendars"])
 def list_current_user_school_calendars(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.list_current_user_school_calendars(current_user=current_user)
 
 
-@router.get("/me/current-school-calendar", response_model=SchoolCalendarPublic)
+@router.get("/me/current-school-calendar", response_model=SchoolCalendarPublic, tags=["Education: School Calendars"])
 def read_current_school_calendar(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.read_current_school_calendar(current_user=current_user)
 
 
-@router.post("/me/current-school-calendar", response_model=SchoolCalendarPublic)
+@router.post("/me/current-school-calendar", response_model=SchoolCalendarPublic, tags=["Education: School Calendars"])
 def set_current_school_calendar(
     selection: CurrentSchoolCalendarUpdate,
     request: Request,

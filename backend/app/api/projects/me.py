@@ -12,7 +12,7 @@ from backend.app.domain.tenants import CurrentProjectUpdate
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["me"])
+router = APIRouter(tags=["System: Me"])
 
 
 def _token_jti(request: Request, bearer_token: str | None) -> str:
@@ -25,21 +25,21 @@ def _token_expires_at(request: Request, bearer_token: str | None) -> datetime:
     return datetime.fromtimestamp(decode_token(token)["exp"], tz=timezone.utc)
 
 
-@router.get("/me/projects", response_model=list[ProjectPublic])
+@router.get("/me/projects", response_model=list[ProjectPublic], tags=["Projects: Projects"])
 def list_current_user_projects(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.list_current_user_projects(current_user=current_user)
 
 
-@router.get("/me/current-project", response_model=ProjectPublic)
+@router.get("/me/current-project", response_model=ProjectPublic, tags=["Projects: Projects"])
 def read_current_project(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return tenant_use_cases.read_current_project(current_user=current_user)
 
 
-@router.post("/me/current-project", response_model=ProjectPublic)
+@router.post("/me/current-project", response_model=ProjectPublic, tags=["Projects: Projects"])
 def set_current_project(
     selection: CurrentProjectUpdate,
     request: Request,
@@ -54,7 +54,7 @@ def set_current_project(
     )
 
 
-@router.get("/me/issues", response_model=list[IssuePublic])
+@router.get("/me/issues", response_model=list[IssuePublic], tags=["Projects: Issues"])
 def list_current_project_issues(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):

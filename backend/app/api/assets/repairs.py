@@ -8,7 +8,7 @@ from backend.app.domain.assets import AssetRepairCreate, AssetRepairPublic
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter()
+router = APIRouter(tags=["Assets: Repairs"])
 
 
 @router.get("/asset-repairs", response_model=list[AssetRepairPublic])

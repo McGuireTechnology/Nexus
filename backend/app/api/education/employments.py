@@ -12,7 +12,7 @@ from backend.app.domain.schools import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["school-employments"])
+router = APIRouter(tags=["Education: School Employments"])
 
 
 @router.get("/school-employments", response_model=list[SchoolEmploymentPublic])
@@ -145,7 +145,7 @@ def retire_school_employment(
     )
 
 
-@router.get("/persons/{person_id}/school-employments", response_model=list[SchoolEmploymentPublic])
+@router.get("/persons/{person_id}/school-employments", response_model=list[SchoolEmploymentPublic], tags=["Census: Persons"])
 def list_school_employments_for_person(
     person_id: str,
     request: Request,

@@ -8,7 +8,7 @@ from backend.app.domain.assets import AssetManufacturerCreate, AssetManufacturer
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["asset-manufacturers"])
+router = APIRouter(tags=["Assets: Manufacturers"])
 
 
 @router.get("/asset-manufacturers", response_model=list[AssetManufacturerPublic])

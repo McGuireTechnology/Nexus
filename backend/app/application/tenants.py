@@ -13,6 +13,7 @@ from backend.app.application.tenancy import (
     resolve_tenant_scope_ids_for_filter,
     resolve_tenant_write_id_for_filter,
 )
+from backend.app.application.projects import ensure_tenant_project
 from backend.app.core.config import ROOT_TENANT_ID
 from backend.app.domain.tenants import (
     CurrentProjectUpdate,
@@ -32,6 +33,7 @@ from backend.app.domain.schools import SchoolCalendarPublic, SchoolPublic, Schoo
 from backend.app.domain.service import IssuePublic
 from backend.app.domain.users import GroupPublic, UserPublic
 from backend.app.ids import generate_ulid
+from backend.app.keys import object_key
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import (
     group_from_row,
@@ -45,12 +47,12 @@ from backend.app.infrastructure.mappers.service import issue_from_row
 
 
 TENANT_SELECT_COLUMNS = """
-id, name, tenant_admin_group_id, tenant_users_group_id, archived_at, created_at
+id, name, key, tenant_admin_group_id, tenant_users_group_id, archived_at, created_at
 """
-PROJECT_SELECT_COLUMNS = "id, tenant_id, name, description, archived_at, created_at"
-SCHOOL_SELECT_COLUMNS = "id, tenant_id, name, archived_at, created_at"
-SCHOOL_YEAR_SELECT_COLUMNS = "id, tenant_id, name, start_date, end_date, archived_at, is_current, created_at"
-SCHOOL_CALENDAR_SELECT_COLUMNS = "id, tenant_id, school_id, calendar_id, name, created_at"
+PROJECT_SELECT_COLUMNS = "id, tenant_id, name, key, description, archived_at, created_at"
+SCHOOL_SELECT_COLUMNS = "id, tenant_id, name, key, archived_at, created_at"
+SCHOOL_YEAR_SELECT_COLUMNS = "id, tenant_id, name, key, start_date, end_date, archived_at, is_current, created_at"
+SCHOOL_CALENDAR_SELECT_COLUMNS = "id, tenant_id, school_id, calendar_id, name, key, created_at"
 
 
 def _tenant_not_found() -> HTTPException:
@@ -329,28 +331,30 @@ def create_tenant(tenant: TenantCreate, *, current_user: UserPublic) -> TenantPu
             created_tenant_row = fetch_one(
                 session,
                 """
-                INSERT INTO tenants (id, name)
-                VALUES (%s, %s)
-                RETURNING id, name, created_at
+                INSERT INTO tenants (id, name, key)
+                VALUES (%s, %s, %s)
+                RETURNING id, name, key, created_at
                 """,
-                (generate_ulid(), tenant.name.strip()),
+                (generate_ulid(), tenant.name.strip(), object_key(tenant.key, tenant.name)),
             )
 
             tenant_admin_group_id, tenant_users_group_id = ensure_tenant_default_groups(
                 session,
                 str(created_tenant_row["id"]),
             )
+            tenant_project_row = ensure_tenant_project(session, str(created_tenant_row["id"]))
 
             execute_sql(
                 session,
                 """
-                INSERT INTO user_preferences (user_id, default_tenant_id)
-                VALUES (%s, %s)
+                INSERT INTO user_preferences (user_id, default_tenant_id, default_project_id)
+                VALUES (%s, %s, %s)
                 ON CONFLICT (user_id) DO UPDATE
                 SET default_tenant_id = EXCLUDED.default_tenant_id,
+                    default_project_id = EXCLUDED.default_project_id,
                     updated_at = now()
                 """,
-                (current_user.id, created_tenant_row["id"]),
+                (current_user.id, created_tenant_row["id"], tenant_project_row["id"]),
             )
 
             ensure_user_membership(
@@ -416,8 +420,10 @@ def update_tenant(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Selected tenant filter does not match this tenant.",
             )
-        if tenant.name is None:
+        if tenant.name is None and tenant.key is None:
             return tenant_from_row(row)
+        name = tenant.name.strip() if tenant.name is not None else row["name"]
+        key = object_key(tenant.key, name) if tenant.key is not None else row["key"]
 
         updated_tenant_row = None
         try:
@@ -425,11 +431,11 @@ def update_tenant(
                 session,
                 f"""
                 UPDATE tenants
-                SET name = %s, updated_at = now()
+                SET name = %s, key = %s, updated_at = now()
                 WHERE id = %s
                 RETURNING {TENANT_SELECT_COLUMNS}
                 """,
-                (tenant.name.strip(), tenant_id),
+                (name, key, tenant_id),
             )
             session.commit()
         except IntegrityError as exc:
@@ -996,7 +1002,14 @@ def list_current_user_school_calendars(*, current_user: UserPublic) -> list[Scho
             for row in fetch_all(
                 session,
                 f"""
-                SELECT sc.id, sc.tenant_id, sc.school_id, sc.calendar_id, sc.name, sc.created_at
+                SELECT
+                    sc.id,
+                    sc.tenant_id,
+                    sc.school_id,
+                    sc.calendar_id,
+                    sc.name,
+                    sc.key,
+                    sc.created_at
                 FROM school_calendars sc
                 JOIN schools s ON s.id = sc.school_id
                 JOIN school_years sy ON sy.id = sc.calendar_id

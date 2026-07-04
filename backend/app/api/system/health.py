@@ -5,7 +5,7 @@ from backend.app.domain.system import HealthResponse
 from backend.app.infrastructure.database import execute_sql, get_session
 
 
-router = APIRouter()
+router = APIRouter(tags=["System: Health"])
 
 
 @router.get("/")

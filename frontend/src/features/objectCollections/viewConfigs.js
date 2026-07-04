@@ -360,11 +360,11 @@ export function buildObjectCollectionViews({
     usersView: {
       ariaLabel: 'Users',
       title: 'Users',
-      eyebrow: 'Users module',
+      eyebrow: 'System module',
       detailEyebrow: 'User',
       records: records.users,
       emptyMessage: 'No users available.',
-      showAdd: false,
+      addLabel: 'Create user',
       recordTitle: (user) => user.username,
       recordMeta: (user) => user.email,
       recordFields: (user) => [
@@ -375,7 +375,7 @@ export function buildObjectCollectionViews({
     userGroupsView: {
       ariaLabel: 'Groups',
       title: 'Groups',
-      eyebrow: 'Users module',
+      eyebrow: 'System module',
       detailEyebrow: 'Group',
       records: records.userGroups,
       emptyMessage: 'No groups yet.',

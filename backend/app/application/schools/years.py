@@ -14,11 +14,12 @@ from backend.app.application.schools.common import (
 from backend.app.domain.schools import SchoolYearCreate, SchoolYearPublic, SchoolYearUpdate
 from backend.app.domain.users import UserPublic
 from backend.app.ids import generate_ulid
+from backend.app.keys import object_key
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import school_year_from_row
 
 
-SCHOOL_YEAR_SELECT_COLUMNS = "id, tenant_id, name, start_date, end_date, archived_at, is_current, created_at"
+SCHOOL_YEAR_SELECT_COLUMNS = "id, tenant_id, name, key, start_date, end_date, archived_at, is_current, created_at"
 
 
 def list_school_years(
@@ -37,7 +38,7 @@ def list_school_years(
             for row in fetch_all(
                 session,
                 """
-                SELECT id, tenant_id, name, start_date, end_date, archived_at, is_current, created_at
+                SELECT {SCHOOL_YEAR_SELECT_COLUMNS}
                 FROM school_years
                 WHERE tenant_id = ANY(%s)
                 ORDER BY start_date DESC, name ASC
@@ -71,14 +72,15 @@ def create_school_year(
             created_school_year_row = fetch_one(
                 session,
                 """
-                INSERT INTO school_years (id, tenant_id, name, start_date, end_date)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id, tenant_id, name, start_date, end_date, archived_at, is_current, created_at
+                INSERT INTO school_years (id, tenant_id, name, key, start_date, end_date)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING {SCHOOL_YEAR_SELECT_COLUMNS}
                 """,
                 (
                     generate_ulid(),
                     tenant_id,
                     school_year.name.strip(),
+                    object_key(school_year.key, school_year.name),
                     school_year.start,
                     school_year.end,
                 ),
@@ -145,6 +147,7 @@ def update_school_year(
             resource="School year",
         )
         name = school_year.name.strip() if school_year.name is not None else existing["name"]
+        key = object_key(school_year.key, name) if school_year.key is not None else existing["key"]
         start = school_year.start or existing["start_date"]
         end = school_year.end or existing["end_date"]
         if end < start:
@@ -157,11 +160,11 @@ def update_school_year(
                 session,
                 f"""
                 UPDATE school_years
-                SET name = %s, start_date = %s, end_date = %s, updated_at = now()
+                SET name = %s, key = %s, start_date = %s, end_date = %s, updated_at = now()
                 WHERE id = %s AND tenant_id = %s
                 RETURNING {SCHOOL_YEAR_SELECT_COLUMNS}
                 """,
-                (name, start, end, school_year_id, tenant_id),
+                (name, key, start, end, school_year_id, tenant_id),
             )
             session.commit()
         except IntegrityError as exc:

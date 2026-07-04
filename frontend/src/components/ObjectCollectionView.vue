@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { Plus } from '@lucide/vue'
+import { Plus, Search } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -33,6 +33,14 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  isDetailEditing: {
+    type: Boolean,
+    default: false,
+  },
+  isCreating: {
+    type: Boolean,
+    default: false,
+  },
   emptyMessage: {
     type: String,
     default: 'No records yet.',
@@ -44,6 +52,10 @@ const props = defineProps({
   addLabel: {
     type: String,
     default: 'Add',
+  },
+  iconOnlyAdd: {
+    type: Boolean,
+    default: false,
   },
   isResizing: {
     type: Boolean,
@@ -90,6 +102,9 @@ const recordCountLabel = computed(() => {
   return `${count} tracked record${count === 1 ? '' : 's'}`
 })
 
+const detailOpen = computed(() => Boolean(props.focusedRecord) || props.isCreating)
+const moduleLabel = computed(() => props.eyebrow.replace(/\s+module$/i, '').trim())
+
 function titleFor(record) {
   return props.recordTitle(record)
 }
@@ -132,22 +147,40 @@ function displayValue(value) {
       <div
         class="master-detail-layout master-detail-layout--unframed"
         :class="{
-          'master-detail-layout--open': focusedRecord,
+          'master-detail-layout--open': detailOpen,
           'master-detail-layout--resizing': isResizing,
         }"
         :style="splitStyle"
       >
         <section class="master-panel master-panel--unframed" :aria-label="`${title} records`">
           <header class="topbar master-pane-header">
-            <div>
-              <p v-if="eyebrow" class="eyebrow">{{ eyebrow }}</p>
-              <h1>{{ title }}</h1>
-              <p class="topbar-subtitle">{{ recordCountLabel }}</p>
+            <div class="master-pane-title-group">
+              <p v-if="moduleLabel" class="eyebrow">{{ moduleLabel }}</p>
+              <div class="master-pane-title-row">
+                <h1 class="master-pane-title">{{ title }}</h1>
+              </div>
             </div>
-            <div v-if="showAdd" class="topbar-actions">
-              <Button type="button" @click="emit('add')">
+            <div class="master-pane-search">
+              <Search class="toolbar-search-icon" aria-hidden="true" />
+              <input
+                class="toolbar-search-input"
+                type="search"
+                :placeholder="`Search ${title}`"
+                :aria-label="`Search ${title}`"
+              />
+            </div>
+            <div v-if="showAdd || $slots['header-actions']" class="topbar-actions">
+              <slot name="header-actions" />
+              <Button
+                v-if="showAdd"
+                type="button"
+                :size="iconOnlyAdd ? 'icon' : 'default'"
+                :aria-label="iconOnlyAdd ? addLabel : undefined"
+                :title="iconOnlyAdd ? addLabel : undefined"
+                @click="emit('add')"
+              >
                 <Plus class="topbar-action-icon" />
-                {{ addLabel }}
+                <span v-if="!iconOnlyAdd">{{ addLabel }}</span>
               </Button>
             </div>
           </header>
@@ -187,7 +220,7 @@ function displayValue(value) {
         </section>
 
         <button
-          v-if="focusedRecord"
+          v-if="detailOpen"
           class="master-detail-resizer"
           type="button"
           :aria-label="`Resize ${title} detail split`"
@@ -195,24 +228,39 @@ function displayValue(value) {
           @pointerdown="emit('resize-start', $event)"
         ></button>
 
-        <aside v-if="focusedRecord" class="detail-pane detail-pane--unframed" :aria-label="`${title} detail`">
+        <aside v-if="detailOpen" class="detail-pane detail-pane--unframed" :aria-label="`${title} detail`">
+          <template v-if="isCreating">
+            <div class="detail-pane-header">
+              <div class="detail-pane-title-group">
+                <p v-if="detailEyebrow || eyebrow" class="eyebrow">{{ detailEyebrow || title }}</p>
+                <h2 class="detail-pane-title">Create {{ detailEyebrow || title }}</h2>
+              </div>
+            </div>
+
+            <div class="detail-pane-body">
+              <slot name="detail-create" />
+            </div>
+          </template>
+
+          <template v-else>
           <div class="detail-pane-header">
-            <div>
+            <div class="detail-pane-title-group">
               <p v-if="detailEyebrow || eyebrow" class="eyebrow">{{ detailEyebrow || title }}</p>
               <h2 class="detail-pane-title">{{ detailTitleFor(focusedRecord) }}</h2>
-              <p v-if="detailMetaFor(focusedRecord)" class="detail-pane-meta">
-                {{ detailMetaFor(focusedRecord) }}
-              </p>
             </div>
             <div class="detail-pane-actions">
               <slot name="detail-actions" :record="focusedRecord" />
-              <button class="detail-pane-close" type="button" aria-label="Close detail" @click="emit('close-detail')">
-                ×
-              </button>
             </div>
           </div>
 
-          <div class="detail-pane-body">
+          <div v-if="isDetailEditing" class="detail-pane-body">
+            <slot name="detail-edit" :record="focusedRecord" />
+          </div>
+
+          <div v-else class="detail-pane-body">
+            <p v-if="detailMetaFor(focusedRecord)" class="detail-pane-meta detail-pane-meta--body">
+              {{ detailMetaFor(focusedRecord) }}
+            </p>
             <dl class="detail-field-list" :aria-label="`${title} fields`">
               <div v-for="field in detailFieldsFor(focusedRecord)" :key="field.label">
                 <dt>{{ field.label }}</dt>
@@ -222,6 +270,7 @@ function displayValue(value) {
 
             <slot name="detail-related" :record="focusedRecord" />
           </div>
+          </template>
         </aside>
       </div>
     </section>

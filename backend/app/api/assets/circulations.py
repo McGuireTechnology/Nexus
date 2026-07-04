@@ -8,7 +8,7 @@ from backend.app.domain.assets import AssetCirculationCreate, AssetCirculationPu
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["asset-circulations"])
+router = APIRouter(tags=["Assets: Circulations"])
 
 
 @router.get("/asset-circulations", response_model=list[AssetCirculationPublic])

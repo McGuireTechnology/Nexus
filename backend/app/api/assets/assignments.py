@@ -12,7 +12,7 @@ from backend.app.domain.assets import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["asset-assignments"])
+router = APIRouter(tags=["Assets: Assignments"])
 
 
 @router.get("/asset-assignments", response_model=list[AssetAssignmentPublic])
@@ -75,5 +75,36 @@ def close_assignment(
     return asset_use_cases.close_assignment(
         assignment_id,
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
+        current_user=current_user,
+    )
+
+
+@router.get("/assets/{asset_id}/assignments", response_model=list[AssetAssignmentPublic], tags=["Assets: Assets"])
+def list_assignments_for_asset(
+    asset_id: str,
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    return asset_use_cases.list_assignments_for_asset(
+        asset_id,
+        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
+        current_user=current_user,
+    )
+
+
+@router.post(
+    "/assets/{asset_id}/assignments",
+    response_model=AssetAssignmentPublic,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Assets: Assets"],
+)
+def create_assignment_for_asset(
+    asset_id: str,
+    assignment: AssetAssignmentCreate,
+    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
+):
+    return asset_use_cases.create_assignment_for_asset(
+        asset_id,
+        assignment,
         current_user=current_user,
     )

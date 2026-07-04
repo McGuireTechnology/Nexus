@@ -8,13 +8,11 @@ from backend.app.domain.configuration import (
     ConfigurationItemCreate,
     ConfigurationItemPublic,
     ConfigurationItemUpdate,
-    ConfigurationRelationshipCreate,
-    ConfigurationRelationshipPublic,
 )
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["configuration-items"])
+router = APIRouter(tags=["Configurations: Configuration Items"])
 
 
 @router.get("/configuration-items", response_model=list[ConfigurationItemPublic])
@@ -109,50 +107,3 @@ def restore_configuration_item(
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
         current_user=current_user,
     )
-
-
-@router.get(
-    "/configuration-items/{ci_id}/relationships",
-    response_model=list[ConfigurationRelationshipPublic],
-)
-def list_relationships_for_configuration_item(
-    ci_id: str,
-    request: Request,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return configuration_use_cases.list_relationships_for_configuration_item(
-        ci_id,
-        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-
-
-@router.post(
-    "/configuration-items/{ci_id}/relationships",
-    response_model=ConfigurationRelationshipPublic,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_configuration_relationship(
-    ci_id: str,
-    relationship: ConfigurationRelationshipCreate,
-    current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],
-):
-    return configuration_use_cases.create_configuration_relationship(
-        ci_id,
-        relationship,
-        current_user=current_user,
-    )
-
-
-@router.delete("/relationships/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_configuration_relationship(
-    relationship_id: str,
-    request: Request,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    configuration_use_cases.delete_configuration_relationship(
-        relationship_id,
-        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

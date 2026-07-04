@@ -2,6 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
+from backend.app.application import projects as project_use_cases
+from backend.app.application import tenants as tenant_use_cases
 from backend.app.application import users as user_use_cases
 from backend.app.application.auth import get_current_tenant_admin, get_current_user
 from backend.app.domain.users import (
@@ -14,7 +16,7 @@ from backend.app.domain.users import (
 )
 
 
-router = APIRouter(tags=["groups"])
+router = APIRouter(tags=["System: Groups"])
 
 
 @router.get("/groups", response_model=list[GroupPublic])
@@ -109,7 +111,7 @@ def restore_group(
     )
 
 
-@router.get("/groups/{group_id}/memberships", response_model=list[GroupMembershipPublic])
+@router.get("/groups/{group_id}/memberships", response_model=list[GroupMembershipPublic], tags=["System: Group Memberships"])
 def list_memberships_for_group(
     group_id: str,
     request: Request,
@@ -126,6 +128,7 @@ def list_memberships_for_group(
     "/groups/{group_id}/memberships",
     response_model=GroupMembershipPublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["System: Group Memberships"],
 )
 def add_membership_to_group(
     group_id: str,
@@ -144,6 +147,7 @@ def add_membership_to_group(
 @router.delete(
     "/groups/{group_id}/memberships/{membership_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    tags=["System: Group Memberships"],
 )
 def remove_membership_from_group(
     group_id: str,
@@ -158,3 +162,44 @@ def remove_membership_from_group(
         current_user=current_user,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/projects/{project_id}/groups", response_model=list[GroupPublic], tags=["Projects: Projects"])
+def list_project_groups(
+    project_id: str,
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    return project_use_cases.list_project_groups(
+        project_id,
+        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
+        current_user=current_user,
+    )
+
+
+@router.get("/tenants/{tenant_id}/groups", response_model=list[GroupPublic], tags=["System: Tenants"])
+def list_tenant_groups(
+    tenant_id: str,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    return tenant_use_cases.list_tenant_groups(tenant_id, current_user=current_user)
+
+
+@router.get("/users/{user_id}/groups", response_model=list[GroupPublic], tags=["System: Users"])
+def list_groups_for_user(
+    user_id: str,
+    request: Request,
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    return user_use_cases.list_groups_for_user(
+        user_id,
+        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
+        current_user=current_user,
+    )
+
+
+@router.get("/me/groups", response_model=list[GroupPublic], tags=["System: Me"])
+def list_current_user_groups(
+    current_user: Annotated[UserPublic, Depends(get_current_user)],
+):
+    return tenant_use_cases.list_current_user_groups(current_user=current_user)

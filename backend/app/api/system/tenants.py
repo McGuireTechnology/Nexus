@@ -9,10 +9,10 @@ from backend.app.domain.tenants import (
     TenantPublic,
     TenantUpdate,
 )
-from backend.app.domain.users import GroupPublic, UserPublic
+from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["tenants"])
+router = APIRouter(tags=["System: Tenants"])
 
 
 @router.get("/tenants", response_model=list[TenantPublic])
@@ -92,11 +92,3 @@ def restore_tenant(
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
         current_user=current_user,
     )
-
-
-@router.get("/tenants/{tenant_id}/groups", response_model=list[GroupPublic])
-def list_tenant_groups(
-    tenant_id: str,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return tenant_use_cases.list_tenant_groups(tenant_id, current_user=current_user)

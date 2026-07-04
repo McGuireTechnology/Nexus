@@ -12,7 +12,7 @@ from backend.app.domain.schools import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["school-employment-assignments"])
+router = APIRouter(tags=["Education: School Employment Assignments"])
 
 
 @router.get(
@@ -154,6 +154,7 @@ def reactivate_school_employment_assignment(
 @router.get(
     "/school-employments/{school_employment_id}/assignments",
     response_model=list[SchoolEmploymentAssignmentPublic],
+    tags=["Education: School Employments"],
 )
 def list_school_employment_assignments_for_employment(
     school_employment_id: str,
@@ -171,6 +172,7 @@ def list_school_employment_assignments_for_employment(
     "/school-employments/{school_employment_id}/assignments",
     response_model=SchoolEmploymentAssignmentPublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["Education: School Employments"],
 )
 def create_school_employment_assignment_for_employment(
     school_employment_id: str,
@@ -194,6 +196,7 @@ def create_school_employment_assignment_for_employment(
 @router.get(
     "/schools/{school_id}/employment-assignments",
     response_model=list[SchoolEmploymentAssignmentPublic],
+    tags=["Education: Schools"],
 )
 def list_school_employment_assignments_for_school(
     school_id: str,
@@ -210,6 +213,7 @@ def list_school_employment_assignments_for_school(
 @router.get(
     "/school-calendars/{school_calendar_id}/employment-assignments",
     response_model=list[SchoolEmploymentAssignmentPublic],
+    tags=["Education: School Calendars"],
 )
 def list_school_employment_assignments_for_calendar(
     school_calendar_id: str,
@@ -226,6 +230,7 @@ def list_school_employment_assignments_for_calendar(
 @router.get(
     "/persons/{person_id}/school-employment-assignments",
     response_model=list[SchoolEmploymentAssignmentPublic],
+    tags=["Census: Persons"],
 )
 def list_school_employment_assignments_for_person(
     person_id: str,

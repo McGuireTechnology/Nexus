@@ -5,28 +5,33 @@ from pydantic import BaseModel, Field
 
 class SchoolCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class SchoolUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class SchoolPublic(BaseModel):
     id: str
     tenant_id: str
     name: str
+    key: str
     archived_at: datetime | None = None
     created_at: datetime
 
 
 class SchoolYearCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
     start: date
     end: date
 
 
 class SchoolYearUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
     start: date | None = None
     end: date | None = None
 
@@ -35,6 +40,7 @@ class SchoolYearPublic(BaseModel):
     id: str
     tenant_id: str
     name: str
+    key: str
     start: date
     end: date
     archived_at: datetime | None = None
@@ -46,6 +52,7 @@ class SchoolCalendarCreate(BaseModel):
     school_id: str = Field(min_length=26, max_length=26)
     calendar_id: str = Field(min_length=26, max_length=26)
     name: str = Field(min_length=1, max_length=120)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class SchoolCalendarPublic(BaseModel):
@@ -54,6 +61,7 @@ class SchoolCalendarPublic(BaseModel):
     school_id: str
     calendar_id: str
     name: str
+    key: str
     created_at: datetime
 
 

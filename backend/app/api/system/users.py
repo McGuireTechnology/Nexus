@@ -6,13 +6,12 @@ from backend.app.application import users as user_use_cases
 from backend.app.application.auth import get_current_tenant_admin, get_current_user
 from backend.app.domain.users import (
     UserCreate,
-    GroupPublic,
     UserPublic,
     UserUpdate,
 )
 
 
-router = APIRouter(tags=["users"])
+router = APIRouter(tags=["System: Users"])
 
 
 @router.get("/users", response_model=list[UserPublic])
@@ -98,19 +97,6 @@ def restore_user(
     current_user: Annotated[UserPublic, Depends(get_current_user)],
 ):
     return user_use_cases.restore_user(
-        user_id,
-        tenant_filter=request.headers.get("X-Tenant-Filter", ""),
-        current_user=current_user,
-    )
-
-
-@router.get("/users/{user_id}/groups", response_model=list[GroupPublic])
-def list_groups_for_user(
-    user_id: str,
-    request: Request,
-    current_user: Annotated[UserPublic, Depends(get_current_user)],
-):
-    return user_use_cases.list_groups_for_user(
         user_id,
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
         current_user=current_user,

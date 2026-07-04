@@ -7,6 +7,7 @@ from pwdlib.hashers.argon2 import Argon2Hasher
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.application.auth.tokens import create_access_token, decode_token
+from backend.app.application.projects import ensure_tenant_project
 from backend.app.application.tenancy import (
     ensure_tenant_default_groups,
     ensure_user_membership,
@@ -19,6 +20,7 @@ from backend.app.domain.users import UserCreate, UserPublic
 from backend.app.ids import generate_ulid
 from backend.app.infrastructure.database import execute_sql, fetch_all, fetch_one, get_session
 from backend.app.infrastructure.mappers import user_from_row
+from backend.app.keys import object_key
 
 
 password_hash = PasswordHash((Argon2Hasher(),))
@@ -116,17 +118,18 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
             created_tenant_row = fetch_one(
                 session,
                 """
-                INSERT INTO tenants (id, name)
-                VALUES (%s, %s)
-                RETURNING id, name, created_at
+                INSERT INTO tenants (id, name, key)
+                VALUES (%s, %s, %s)
+                RETURNING id, name, key, created_at
                 """,
-                (generate_ulid(), tenant_name),
+                (generate_ulid(), tenant_name, object_key(None, username)),
             )
 
             tenant_admin_group_id, tenant_users_group_id = ensure_tenant_default_groups(
                 session,
                 str(created_tenant_row["id"]),
             )
+            tenant_project_row = ensure_tenant_project(session, str(created_tenant_row["id"]))
 
             created_user_row = fetch_one(
                 session,
@@ -159,13 +162,14 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
             execute_sql(
                 session,
                 """
-                INSERT INTO user_preferences (user_id, default_tenant_id)
-                VALUES (%s, %s)
+                INSERT INTO user_preferences (user_id, default_tenant_id, default_project_id)
+                VALUES (%s, %s, %s)
                 ON CONFLICT (user_id) DO UPDATE
                 SET default_tenant_id = EXCLUDED.default_tenant_id,
+                    default_project_id = EXCLUDED.default_project_id,
                     updated_at = now()
                 """,
-                (created_user_row["id"], created_tenant_row["id"]),
+                (created_user_row["id"], created_tenant_row["id"], tenant_project_row["id"]),
             )
             session.commit()
         except IntegrityError as exc:
@@ -184,7 +188,7 @@ def sign_up_user(user: UserCreate) -> tuple[str, UserPublic]:
         user_id=created_user.id,
         token_jti=token_payload["jti"],
         current_tenant_id=str(created_tenant_row["id"]),
-        current_project_id=None,
+        current_project_id=str(tenant_project_row["id"]),
         current_school_id=None,
         current_school_year_id=None,
         current_school_calendar_id=None,
@@ -276,7 +280,7 @@ def get_tenant_scope(current_user: UserPublic) -> TenantScopePublic:
         tenant_rows = fetch_all(
             session,
             """
-            SELECT id, name
+            SELECT id, name, key
             FROM tenants
             WHERE id = ANY(%s)
             ORDER BY name ASC
@@ -289,6 +293,7 @@ def get_tenant_scope(current_user: UserPublic) -> TenantScopePublic:
             {
                 "id": str(row["id"]),
                 "name": row["name"],
+                "key": row["key"],
             }
             for row in tenant_rows
         ],

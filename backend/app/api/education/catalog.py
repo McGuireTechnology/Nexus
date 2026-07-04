@@ -15,10 +15,10 @@ from backend.app.domain.schools import (
 from backend.app.domain.users import UserPublic
 
 
-router = APIRouter(tags=["education-catalog"])
+router = APIRouter()
 
 
-@router.get("/school-grade-levels", response_model=list[SchoolGradeLevelPublic])
+@router.get("/school-grade-levels", response_model=list[SchoolGradeLevelPublic], tags=["Education: School Grade Levels"])
 def list_school_grade_levels(
     request: Request,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
@@ -33,6 +33,7 @@ def list_school_grade_levels(
     "/school-grade-levels",
     response_model=SchoolGradeLevelPublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["Education: School Grade Levels"],
 )
 def create_school_grade_level(
     request: Request,
@@ -46,7 +47,7 @@ def create_school_grade_level(
     )
 
 
-@router.get("/school-grade-levels/{grade_level_id}", response_model=SchoolGradeLevelPublic)
+@router.get("/school-grade-levels/{grade_level_id}", response_model=SchoolGradeLevelPublic, tags=["Education: School Grade Levels"])
 def read_school_grade_level(
     grade_level_id: str,
     request: Request,
@@ -59,7 +60,7 @@ def read_school_grade_level(
     )
 
 
-@router.patch("/school-grade-levels/{grade_level_id}", response_model=SchoolGradeLevelPublic)
+@router.patch("/school-grade-levels/{grade_level_id}", response_model=SchoolGradeLevelPublic, tags=["Education: School Grade Levels"])
 def update_school_grade_level(
     grade_level_id: str,
     grade_level: SchoolGradeLevelUpdate,
@@ -74,7 +75,11 @@ def update_school_grade_level(
     )
 
 
-@router.delete("/school-grade-levels/{grade_level_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/school-grade-levels/{grade_level_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Education: School Grade Levels"],
+)
 def delete_school_grade_level(
     grade_level_id: str,
     request: Request,
@@ -91,6 +96,7 @@ def delete_school_grade_level(
 @router.get(
     "/employment-assignment-types",
     response_model=list[EmploymentAssignmentTypePublic],
+    tags=["Education: Employment Assignment Types"],
 )
 def list_employment_assignment_types(
     request: Request,
@@ -106,6 +112,7 @@ def list_employment_assignment_types(
     "/employment-assignment-types",
     response_model=EmploymentAssignmentTypePublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["Education: Employment Assignment Types"],
 )
 def create_employment_assignment_type(
     request: Request,
@@ -122,6 +129,7 @@ def create_employment_assignment_type(
 @router.get(
     "/employment-assignment-types/{assignment_type_id}",
     response_model=EmploymentAssignmentTypePublic,
+    tags=["Education: Employment Assignment Types"],
 )
 def read_employment_assignment_type(
     assignment_type_id: str,
@@ -138,6 +146,7 @@ def read_employment_assignment_type(
 @router.patch(
     "/employment-assignment-types/{assignment_type_id}",
     response_model=EmploymentAssignmentTypePublic,
+    tags=["Education: Employment Assignment Types"],
 )
 def update_employment_assignment_type(
     assignment_type_id: str,
@@ -156,6 +165,7 @@ def update_employment_assignment_type(
 @router.delete(
     "/employment-assignment-types/{assignment_type_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Education: Employment Assignment Types"],
 )
 def delete_employment_assignment_type(
     assignment_type_id: str,

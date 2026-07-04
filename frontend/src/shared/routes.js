@@ -1,9 +1,25 @@
 export function optionalObjectRouteParts(basePath, path) {
   const escapedBasePath = basePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = path.match(new RegExp(`^${escapedBasePath}(?:/([^/]+))?$`))
+  if (path === `${basePath}/nav`) {
+    return {
+      matches: false,
+      objectId: '',
+      action: '',
+    }
+  }
+  if (path === `${basePath}/create`) {
+    return {
+      matches: true,
+      objectId: '',
+      action: 'create',
+    }
+  }
+
+  const match = path.match(new RegExp(`^${escapedBasePath}(?:/([^/]+)(?:/(edit))?)?$`))
   return {
     matches: Boolean(match),
     objectId: match?.[1] || '',
+    action: match?.[2] || '',
   }
 }
 

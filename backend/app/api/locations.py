@@ -16,7 +16,7 @@ from backend.app.domain.users import UserPublic
 router = APIRouter()
 
 
-@router.get("/location-types", response_model=list[LocationTypePublic])
+@router.get("/location-types", response_model=list[LocationTypePublic], tags=["Locations: Location Types"])
 def list_location_types(
     request: Request,
     current_user: Annotated[UserPublic, Depends(get_current_user)],
@@ -31,6 +31,7 @@ def list_location_types(
     "/location-types",
     response_model=LocationTypePublic,
     status_code=status.HTTP_201_CREATED,
+    tags=["Locations: Location Types"],
 )
 def create_location_type(
     location_type: LocationTypeCreate,
@@ -39,7 +40,7 @@ def create_location_type(
     return location_use_cases.create_location_type(location_type, current_user=current_user)
 
 
-@router.get("/locations", response_model=list[LocationPublic])
+@router.get("/locations", response_model=list[LocationPublic], tags=["Locations: Locations"])
 def list_locations(request: Request, current_user: Annotated[UserPublic, Depends(get_current_user)]):
     return location_use_cases.list_locations(
         tenant_filter=request.headers.get("X-Tenant-Filter", ""),
@@ -47,7 +48,7 @@ def list_locations(request: Request, current_user: Annotated[UserPublic, Depends
     )
 
 
-@router.post("/locations", response_model=LocationPublic, status_code=status.HTTP_201_CREATED)
+@router.post("/locations", response_model=LocationPublic, status_code=status.HTTP_201_CREATED, tags=["Locations: Locations"])
 def create_location(
     location: LocationCreate,
     current_user: Annotated[UserPublic, Depends(get_current_tenant_admin)],

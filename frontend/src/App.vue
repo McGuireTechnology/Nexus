@@ -19,9 +19,11 @@ import {
   ChevronRight,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelTop,
+  PanelRightClose,
   Pencil,
   Plus,
+  RefreshCw,
+  Search,
   Trash2,
   UserPlus,
   UserRound,
@@ -101,6 +103,8 @@ const issueScreenFields = ref([])
 const schoolGradeLevels = ref([])
 const employmentAssignmentTypes = ref([])
 const currentUserSessions = ref([])
+const currentUserPreferences = ref(null)
+const currentUserGroups = ref([])
 const assets = ref([])
 const assetModels = ref([])
 const assetManufacturers = ref([])
@@ -122,8 +126,9 @@ const isLoading = ref(false)
 const currentPath = ref(window.location.pathname)
 const hasCheckedSession = ref(false)
 const menuFilter = ref('')
-const menuLayout = ref(window.localStorage.getItem('nexus-menu-layout') === 'topbar' ? 'topbar' : 'sidebar')
 const isSidebarCollapsed = ref(false)
+const isNavDrawerOpen = ref(false)
+const isControlsDrawerOpen = ref(false)
 const openMenuGroupId = ref('')
 const isMobileViewport = ref(window.matchMedia('(max-width: 720px)').matches)
 const hasFinePointer = ref(window.matchMedia('(hover: hover) and (pointer: fine)').matches)
@@ -168,6 +173,7 @@ const signUpForm = reactive({
 
 const tenantForm = reactive({
   name: '',
+  key: '',
 })
 
 const assetForm = reactive({
@@ -213,6 +219,7 @@ const assetTypeForm = reactive({
 
 const projectForm = reactive({
   name: '',
+  key: '',
   description: '',
 })
 
@@ -275,10 +282,12 @@ const locationForm = reactive({
 
 const schoolForm = reactive({
   name: '',
+  key: '',
 })
 
 const schoolYearForm = reactive({
   name: '',
+  key: '',
   start: '',
   end: '',
 })
@@ -287,6 +296,7 @@ const schoolCalendarForm = reactive({
   schoolId: '',
   calendarId: '',
   name: '',
+  key: '',
 })
 
 const schoolEnrollmentForm = reactive({
@@ -311,11 +321,20 @@ const userGroupForm = reactive({
   name: '',
 })
 
+const userEditForm = reactive({
+  id: '',
+  username: '',
+  email: '',
+  personId: '',
+  password: '',
+})
+
 const isAuthenticated = computed(() => Boolean(currentUser.value))
 const normalizedMenuFilter = computed(() => menuFilter.value.trim().toLowerCase())
 const sidebarLabelsHidden = computed(() => isMobileViewport.value || isSidebarCollapsed.value)
 const isSignInPage = computed(() => currentPath.value === '/signin')
 const isDashboard = computed(() => currentPath.value === '/dashboard')
+const isMePortalPage = computed(() => currentPath.value === '/me')
 function optionalObjectRouteParts(basePath, path = currentPath.value) {
   return parseOptionalObjectRouteParts(basePath, path)
 }
@@ -330,7 +349,10 @@ const isKnownProblemsPage = computed(() => isOptionalObjectPath('/known-problems
 const isIncidentsPage = computed(() => isOptionalObjectPath('/incidents', currentPath.value))
 const isChangesPage = computed(() => isOptionalObjectPath('/changes', currentPath.value))
 const isPostIncidentAnalysisPage = computed(() => isOptionalObjectPath('/post-incident-analysis', currentPath.value))
-const isUsersPage = computed(() => isOptionalObjectPath('/users', currentPath.value))
+const usersRoute = computed(() => optionalObjectRouteParts('/users'))
+const isUsersPage = computed(() => usersRoute.value.matches)
+const isUserDetailEditing = computed(() => isUsersPage.value && usersRoute.value.action === 'edit')
+const isUserDetailCreating = computed(() => isUsersPage.value && usersRoute.value.action === 'create')
 const isUserGroupsPage = computed(() => isOptionalObjectPath('/groups', currentPath.value))
 function assetsRouteParts(path = currentPath.value) {
   return parseAssetsRouteParts(path)
@@ -371,6 +393,7 @@ const moduleSupportPages = computed(() => [
     label: 'Contacts',
     records: contacts.value,
     module: 'Census',
+    category: 'People',
   },
   { path: '/issue-types', title: 'Issue Types', label: 'Issue Types', records: issueTypes.value, module: 'Service' },
   { path: '/issue-statuses', title: 'Issue Statuses', label: 'Issue Statuses', records: issueStatuses.value, module: 'Service' },
@@ -409,17 +432,88 @@ const moduleSupportPages = computed(() => [
     module: 'Education',
   },
   {
-    path: '/me/sessions',
-    title: 'Sessions',
-    label: 'Sessions',
-    records: currentUserSessions.value,
-    module: 'Account',
+    path: '/me',
+    title: 'My User',
+    label: 'My User',
+    records: currentUser.value ? [currentUser.value] : [],
+    module: 'System',
     includeTenantFilter: false,
   },
+  {
+    path: '/me/preferences',
+    title: 'My Preferences',
+    label: 'My Preferences',
+    records: currentUserPreferences.value ? [currentUserPreferences.value] : [],
+    module: 'System',
+    includeTenantFilter: false,
+  },
+  {
+    path: '/me/sessions',
+    title: 'My Sessions',
+    label: 'My Sessions',
+    records: currentUserSessions.value,
+    module: 'System',
+    includeTenantFilter: false,
+  },
+  {
+    path: '/me/tenants',
+    title: 'My Tenants',
+    label: 'My Tenants',
+    records: tenantScopeOptions.value,
+    module: 'System',
+    includeTenantFilter: false,
+  },
+  {
+    path: '/me/projects',
+    title: 'My Projects',
+    label: 'My Projects',
+    records: projects.value,
+    module: 'Projects',
+  },
+  {
+    path: '/me/groups',
+    title: 'My Groups',
+    label: 'My Groups',
+    records: currentUserGroups.value,
+    module: 'System',
+  },
+  {
+    path: '/me/issues',
+    title: 'My Issues',
+    label: 'My Issues',
+    records: issues.value,
+    module: 'Projects',
+  },
+  {
+    path: '/me/schools',
+    title: 'My Schools',
+    label: 'My Schools',
+    records: schools.value,
+    module: 'Schools',
+  },
+  {
+    path: '/me/school-years',
+    title: 'My School Years',
+    label: 'My School Years',
+    records: schoolYears.value,
+    module: 'Schools',
+  },
+  {
+    path: '/me/school-calendars',
+    title: 'My School Calendars',
+    label: 'My School Calendars',
+    records: schoolCalendars.value,
+    module: 'Schools',
+  },
 ])
-const activeModuleSupportPage = computed(() =>
-  moduleSupportPages.value.find((page) => isOptionalObjectPath(page.path, currentPath.value)),
-)
+const activeModuleSupportPage = computed(() => {
+  const exactPage = moduleSupportPages.value.find((page) => currentPath.value === page.path)
+  if (exactPage) return exactPage
+
+  return [...moduleSupportPages.value]
+    .sort((left, right) => right.path.length - left.path.length)
+    .find((page) => isOptionalObjectPath(page.path, currentPath.value))
+})
 const selectedAssetModel = computed(() =>
   assetModels.value.find((assetModel) => assetModel.id === assetForm.modelId),
 )
@@ -429,6 +523,7 @@ const selectedAssetModelIsCountable = computed(
 const protectedRouteActive = computed(
   () =>
     isDashboard.value ||
+    isMePortalPage.value ||
     isTenantsPage.value ||
     isAssetTypesPage.value ||
     isAssetManufacturersPage.value ||
@@ -456,6 +551,7 @@ const protectedRouteActive = computed(
     isSchoolEmploymentAssignmentsPage.value ||
     isLocationsPage.value ||
     isLocationTypesPage.value ||
+    Boolean(activePackageNavigationPage.value) ||
     Boolean(activeModuleSupportPage.value),
 )
 
@@ -476,13 +572,173 @@ function moduleSupportMenuItems(module, icon = ClipboardList) {
       icon,
       active: activeModuleSupportPage.value?.path === page.path,
       path: page.path,
+      category: page.category || (page.label.startsWith('My ') ? 'Portal' : 'Management'),
     }))
 }
+
+function groupedPackageNavigationItems(items) {
+  const groups = []
+
+  items.forEach((item) => {
+    const category = item.category || (item.label.startsWith('My ') ? 'Portal' : 'Management')
+    let group = groups.find((candidate) => candidate.label === category)
+
+    if (!group) {
+      group = { label: category, items: [] }
+      groups.push(group)
+    }
+
+    group.items.push(item)
+  })
+
+  return groups
+}
+
+const packageNavigationPages = computed(() => [
+  {
+    id: 'assets',
+    label: 'Assets',
+    icon: Boxes,
+    path: '/assets/nav',
+    active: isAssetsPage.value ||
+      isAssetModelsPage.value ||
+      isAssetAssignmentsPage.value ||
+      isAssetCirculationsPage.value ||
+      isAssetRepairsPage.value ||
+      isAssetTypesPage.value ||
+      isAssetManufacturersPage.value,
+    items: [
+      { label: 'Assets', path: '/assets', icon: Boxes, active: isAssetsPage.value, category: 'Assets' },
+      { label: 'Models', path: '/asset-models', icon: Layers, active: isAssetModelsPage.value, category: 'Management' },
+      { label: 'Manufacturers', path: '/asset-manufacturers', icon: Building2, active: isAssetManufacturersPage.value, category: 'Management' },
+      { label: 'Types', path: '/asset-types', icon: Tags, active: isAssetTypesPage.value, category: 'Management' },
+      { label: 'Assignments', path: '/asset-assignments', icon: ClipboardList, active: isAssetAssignmentsPage.value, category: 'Management' },
+      { label: 'Circulations', path: '/asset-circulations', icon: ArrowRightLeft, active: isAssetCirculationsPage.value, category: 'Management' },
+      { label: 'Repairs', path: '/asset-repairs', icon: Wrench, active: isAssetRepairsPage.value, category: 'Management' },
+    ],
+  },
+  {
+    id: 'configurations',
+    label: 'Configurations',
+    icon: Layers,
+    path: '/configurations/nav',
+    active: Boolean(activeModuleSupportPage.value?.module === 'Configurations'),
+    items: moduleSupportMenuItems('Configurations', Layers),
+  },
+  {
+    id: 'locations',
+    label: 'Locations',
+    icon: MapPin,
+    path: '/locations/nav',
+    active: isLocationsPage.value || isLocationTypesPage.value,
+    items: [
+      { label: 'Locations', path: '/locations', icon: MapPin, active: isLocationsPage.value, category: 'Management' },
+      { label: 'Types', path: '/location-types', icon: Tags, active: isLocationTypesPage.value, category: 'Management' },
+    ],
+  },
+  {
+    id: 'census',
+    label: 'Census',
+    icon: UserRound,
+    path: '/census/nav',
+    active: isPersonsPage.value ||
+      isIdentitiesPage.value ||
+      isSchoolEnrollmentsPage.value ||
+      isSchoolEmploymentsPage.value ||
+      isSchoolEmploymentAssignmentsPage.value ||
+      activeModuleSupportPage.value?.module === 'Census',
+    items: [
+      { label: 'People', path: '/persons', icon: UserRound, active: isPersonsPage.value, category: 'People' },
+      { label: 'Identities', path: '/identities', icon: IdCard, active: isIdentitiesPage.value, category: 'People' },
+      { label: 'School Enrollments', path: '/school-enrollments', icon: UserPlus, active: isSchoolEnrollmentsPage.value, category: 'Schools' },
+      { label: 'School Employments', path: '/school-employments', icon: UserPlus, active: isSchoolEmploymentsPage.value, category: 'Schools' },
+      { label: 'School Employment Assignments', path: '/school-employment-assignments', icon: ClipboardList, active: isSchoolEmploymentAssignmentsPage.value, category: 'Schools' },
+      ...moduleSupportMenuItems('Census', IdCard),
+    ],
+  },
+  {
+    id: 'schools',
+    label: 'Schools',
+    icon: BookOpen,
+    path: '/schools/nav',
+    active: isSchoolsPage.value ||
+      isSchoolYearsPage.value ||
+      isSchoolCalendarsPage.value ||
+      isSchoolEnrollmentsPage.value ||
+      isSchoolEmploymentsPage.value ||
+      isSchoolEmploymentAssignmentsPage.value ||
+      activeModuleSupportPage.value?.module === 'Schools' ||
+      activeModuleSupportPage.value?.module === 'Education',
+    items: [
+      { label: 'Schools', path: '/schools', icon: Building2, active: isSchoolsPage.value, category: 'Structure' },
+      { label: 'School Years', path: '/school-years', icon: CalendarDays, active: isSchoolYearsPage.value, category: 'Structure' },
+      { label: 'School Calendars', path: '/school-calendars', icon: CalendarDays, active: isSchoolCalendarsPage.value, category: 'Structure' },
+      { label: 'School Enrollments', path: '/school-enrollments', icon: UserPlus, active: isSchoolEnrollmentsPage.value, category: 'Census' },
+      { label: 'School Employments', path: '/school-employments', icon: UserPlus, active: isSchoolEmploymentsPage.value, category: 'Census' },
+      { label: 'School Employment Assignments', path: '/school-employment-assignments', icon: ClipboardList, active: isSchoolEmploymentAssignmentsPage.value, category: 'Census' },
+      ...moduleSupportMenuItems('Schools', UserRound),
+      ...moduleSupportMenuItems('Education', BookOpen),
+    ],
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    icon: Layers,
+    path: '/projects/nav',
+    active: isProjectsPage.value ||
+      isIssuesPage.value ||
+      isServiceRequestsPage.value ||
+      isKnownProblemsPage.value ||
+      isIncidentsPage.value ||
+      isChangesPage.value ||
+      isPostIncidentAnalysisPage.value ||
+      isAssetRepairsPage.value ||
+      activeModuleSupportPage.value?.module === 'Projects' ||
+      activeModuleSupportPage.value?.module === 'Service',
+    items: [
+      { label: 'Projects', path: '/projects', icon: Layers, active: isProjectsPage.value, category: 'Management' },
+      { label: 'Issues', path: '/issues', icon: ClipboardList, active: isIssuesPage.value, category: 'Issues' },
+      { label: 'Service Requests', path: '/service-requests', icon: ClipboardList, active: isServiceRequestsPage.value, category: 'Issues' },
+      { label: 'Known Problems', path: '/known-problems', icon: Tags, active: isKnownProblemsPage.value, category: 'Issues' },
+      { label: 'Incidents', path: '/incidents', icon: Wrench, active: isIncidentsPage.value, category: 'Issues' },
+      { label: 'Changes', path: '/changes', icon: ArrowRightLeft, active: isChangesPage.value, category: 'Issues' },
+      { label: 'Post-Incident Analysis', path: '/post-incident-analysis', icon: ClipboardList, active: isPostIncidentAnalysisPage.value, category: 'Issues' },
+      { label: 'Repairs', path: '/asset-repairs', icon: Wrench, active: isAssetRepairsPage.value, category: 'Issues' },
+      ...moduleSupportMenuItems('Projects', UserRound),
+      ...moduleSupportMenuItems('Service', ClipboardList),
+    ],
+  },
+  {
+    id: 'system',
+    label: 'System',
+    icon: Users,
+    path: '/system/nav',
+    active: isTenantsPage.value ||
+      isUsersPage.value ||
+      isUserGroupsPage.value ||
+      isMePortalPage.value ||
+      activeModuleSupportPage.value?.module === 'System',
+    items: [
+      ...moduleSupportMenuItems('System', UserRound),
+      { label: 'Tenants', path: '/tenants', icon: Building2, active: isTenantsPage.value, category: 'System' },
+      { label: 'Users', path: '/users', icon: Users, active: isUsersPage.value, category: 'System' },
+      { label: 'Groups', path: '/groups', icon: Tags, active: isUserGroupsPage.value, category: 'System' },
+    ],
+  },
+])
+
+const activePackageNavigationPage = computed(() =>
+  packageNavigationPages.value.find((page) => currentPath.value === page.path),
+)
+const activePackageNavigationSections = computed(() =>
+  activePackageNavigationPage.value
+    ? groupedPackageNavigationItems(activePackageNavigationPage.value.items)
+    : [],
+)
 
 const showDesktopGroupedMenu = computed(
   () => !isMobileViewport.value && hasFinePointer.value && !isCompactViewport.value,
 )
-const isTopMenuLayout = computed(() => menuLayout.value === 'topbar' || isMobileViewport.value)
 const groupedMenu = computed(() => {
   const groups = [
     {
@@ -498,199 +754,21 @@ const groupedMenu = computed(() => {
       },
       items: [],
     },
-    {
-      id: 'assets',
-      label: 'Assets',
-      icon: Boxes,
-      items: [
-        { type: 'item', label: 'Assets', icon: Boxes, active: isAssetsPage.value, path: '/assets' },
-        {
-          type: 'item',
-          label: 'Manufacturers',
-          icon: Building2,
-          active: isAssetManufacturersPage.value,
-          path: '/asset-manufacturers',
-        },
-        {
-          type: 'item',
-          label: 'Types',
-          icon: Tags,
-          active: isAssetTypesPage.value,
-          path: '/asset-types',
-        },
-        {
-          type: 'item',
-          label: 'Models',
-          icon: Layers,
-          active: isAssetModelsPage.value,
-          path: '/asset-models',
-        },
-        {
-          type: 'item',
-          label: 'Assignments',
-          icon: ClipboardList,
-          active: isAssetAssignmentsPage.value,
-          path: '/asset-assignments',
-        },
-        {
-          type: 'item',
-          label: 'Circulations',
-          icon: ArrowRightLeft,
-          active: isAssetCirculationsPage.value,
-          path: '/asset-circulations',
-        },
-      ],
-    },
-    {
-      id: 'service',
-      label: 'Service',
-      icon: Wrench,
-      items: [
-        {
-          type: 'item',
-          label: 'Issues',
-          icon: ClipboardList,
-          active: isIssuesPage.value,
-          path: '/issues',
-        },
-        {
-          type: 'item',
-          label: 'Service Requests',
-          icon: ClipboardList,
-          active: isServiceRequestsPage.value,
-          path: '/service-requests',
-        },
-        {
-          type: 'item',
-          label: 'Known Problems',
-          icon: Tags,
-          active: isKnownProblemsPage.value,
-          path: '/known-problems',
-        },
-        {
-          type: 'item',
-          label: 'Incidents',
-          icon: Wrench,
-          active: isIncidentsPage.value,
-          path: '/incidents',
-        },
-        {
-          type: 'item',
-          label: 'Changes',
-          icon: ArrowRightLeft,
-          active: isChangesPage.value,
-          path: '/changes',
-        },
-        {
-          type: 'item',
-          label: 'Post-Incident Analysis',
-          icon: ClipboardList,
-          active: isPostIncidentAnalysisPage.value,
-          path: '/post-incident-analysis',
-        },
-        {
-          type: 'item',
-          label: 'Repairs',
-          icon: Wrench,
-          active: isAssetRepairsPage.value,
-          path: '/asset-repairs',
-        },
-        ...moduleSupportMenuItems('Service', ClipboardList),
-      ],
-    },
-    {
-      id: 'configurations',
-      label: 'Configurations',
-      icon: Layers,
-      items: moduleSupportMenuItems('Configurations', Layers),
-    },
-    {
-      id: 'locations',
-      label: 'Locations',
-      icon: MapPin,
-      items: [
-        {
-          type: 'item',
-          label: 'Locations',
-          icon: MapPin,
-          active: isLocationsPage.value,
-          path: '/locations',
-        },
-        {
-          type: 'item',
-          label: 'Types',
-          icon: Tags,
-          active: isLocationTypesPage.value,
-          path: '/location-types',
-        },
-      ],
-    },
-    {
-      id: 'census',
-      label: 'Census',
-      icon: UserRound,
-      items: [
-        {
-          type: 'item',
-          label: 'People',
-          icon: UserRound,
-          active: isPersonsPage.value,
-          path: '/persons',
-        },
-        {
-          type: 'item',
-          label: 'Identities',
-          icon: IdCard,
-          active: isIdentitiesPage.value,
-          path: '/identities',
-        },
-        ...moduleSupportMenuItems('Census', IdCard),
-      ],
-    },
-    {
-      id: 'education',
-      label: 'Education',
-      icon: BookOpen,
-      items: [
-        {
-          type: 'item',
-          label: 'Enrollments',
-          icon: UserPlus,
-          active: isSchoolEnrollmentsPage.value,
-          path: '/school-enrollments',
-        },
-        {
-          type: 'item',
-          label: 'Employments',
-          icon: UserPlus,
-          active: isSchoolEmploymentsPage.value,
-          path: '/school-employments',
-        },
-        {
-          type: 'item',
-          label: 'Employment Assignments',
-          icon: ClipboardList,
-          active: isSchoolEmploymentAssignmentsPage.value,
-          path: '/school-employment-assignments',
-        },
-        ...moduleSupportMenuItems('Education', BookOpen),
-      ],
-    },
-    {
-      id: 'users',
-      label: 'Users',
-      icon: Users,
-      items: [
-        { type: 'item', label: 'Users', icon: Users, active: isUsersPage.value, path: '/users' },
-        {
-          type: 'item',
-          label: 'Groups',
-          icon: Tags,
-          active: isUserGroupsPage.value,
-          path: '/groups',
-        },
-      ],
-    },
+    ...packageNavigationPages.value.map((page) => ({
+      id: page.id,
+      label: page.label,
+      icon: page.icon,
+      path: page.path,
+      homeActive: currentPath.value === page.path,
+      items: page.items.map((item) => ({
+        type: 'item',
+        label: item.label,
+        icon: item.icon || page.icon,
+        active: item.active,
+        path: item.path,
+        category: item.category,
+      })),
+    })),
   ]
 
   return groups
@@ -706,16 +784,18 @@ const groupedMenu = computed(() => {
         }
       }
 
+      const groupMatches = menuMatches(group.label)
       const visibleItems =
-        menuMatches(group.label) || !normalizedMenuFilter.value
-          ? group.items.filter((item) => item.type === 'item')
-          : group.items.filter((item) => item.type === 'item' && menuMatches(item.label))
+        groupMatches || !normalizedMenuFilter.value
+          ? group.items
+          : group.items.filter((item) => menuMatches(item.label) || menuMatches(item.path))
 
       return {
         ...group,
         items: visibleItems,
-        active: visibleItems.some((item) => item.active),
-        hidden: visibleItems.length === 0,
+        sections: groupedPackageNavigationItems(visibleItems),
+        active: Boolean(group.homeActive) || visibleItems.some((item) => item.active),
+        hidden: !groupMatches && visibleItems.length === 0,
       }
     })
     .filter((group) => !group.hidden)
@@ -724,6 +804,23 @@ const flatMenuItems = computed(() =>
   groupedMenu.value.flatMap((group) => {
     if (group.direct) {
       return [{ ...group.direct, group: group.label }]
+    }
+
+    const groupHome = group.path
+      ? [
+          {
+            type: 'item',
+            label: group.label,
+            icon: group.icon,
+            active: Boolean(group.homeActive),
+            path: group.path,
+            group: group.label,
+          },
+        ]
+      : []
+
+    if (group.path) {
+      return groupHome
     }
 
     return group.items
@@ -860,12 +957,14 @@ function menuAriaLabel(label) {
 function runGroupedMenuItem(item) {
   if (item.action === 'docs') {
     openMenuGroupId.value = ''
+    closeShellDrawers()
     openDocs()
     return
   }
 
   if (item.path) {
     openMenuGroupId.value = ''
+    closeShellDrawers()
     pushPath(item.path)
   }
 }
@@ -876,11 +975,26 @@ function runTopLevelGroup(group) {
     return
   }
 
+  if (group.path) {
+    runGroupedMenuItem({
+      type: 'item',
+      label: group.label,
+      icon: group.icon,
+      active: Boolean(group.homeActive),
+      path: group.path,
+    })
+    return
+  }
+
+  toggleMenuGroup(group)
+}
+
+function toggleMenuGroup(group) {
   openMenuGroupId.value = openMenuGroupId.value === group.id ? '' : group.id
 }
 
 function toggleSidebar() {
-  if (isMobileViewport.value || isTopMenuLayout.value) {
+  if (isMobileViewport.value) {
     return
   }
 
@@ -888,13 +1002,25 @@ function toggleSidebar() {
   openMenuGroupId.value = ''
 }
 
-function setMenuLayout(nextLayout) {
-  menuLayout.value = nextLayout === 'topbar' ? 'topbar' : 'sidebar'
-  window.localStorage.setItem('nexus-menu-layout', menuLayout.value)
-
-  if (isTopMenuLayout.value) {
-    isSidebarCollapsed.value = false
+function toggleNavDrawer() {
+  isNavDrawerOpen.value = !isNavDrawerOpen.value
+  if (isNavDrawerOpen.value) {
+    isControlsDrawerOpen.value = false
   }
+  openMenuGroupId.value = ''
+}
+
+function toggleControlsDrawer() {
+  isControlsDrawerOpen.value = !isControlsDrawerOpen.value
+  if (isControlsDrawerOpen.value) {
+    isNavDrawerOpen.value = false
+  }
+  openMenuGroupId.value = ''
+}
+
+function closeShellDrawers() {
+  isNavDrawerOpen.value = false
+  isControlsDrawerOpen.value = false
 }
 
 function openAddSheet() {
@@ -965,6 +1091,8 @@ function syncViewport() {
 
   if (isMobileViewport.value) {
     isSidebarCollapsed.value = false
+  } else {
+    closeShellDrawers()
   }
 }
 
@@ -976,6 +1104,8 @@ function handleWindowKeydown(event) {
       closeAssetModelDetail()
     } else if (isAddSheetOpen.value) {
       requestCloseAddSheet()
+    } else if (isNavDrawerOpen.value || isControlsDrawerOpen.value) {
+      closeShellDrawers()
     }
   }
 }
@@ -984,6 +1114,7 @@ function replacePath(path) {
   window.history.replaceState({}, '', path)
   currentPath.value = path
   openMenuGroupId.value = ''
+  closeShellDrawers()
   closeAddSheet()
   closeEditSheet()
   closeAssetEditSheet()
@@ -1000,6 +1131,7 @@ function pushPath(path) {
   window.history.pushState({}, '', path)
   currentPath.value = path
   openMenuGroupId.value = ''
+  closeShellDrawers()
   closeAddSheet()
   closeEditSheet()
   closeAssetEditSheet()
@@ -1015,6 +1147,7 @@ function pushPath(path) {
 function syncPath() {
   currentPath.value = window.location.pathname
   openMenuGroupId.value = ''
+  closeShellDrawers()
   closeAddSheet()
   closeEditSheet()
   closeAssetEditSheet()
@@ -1032,6 +1165,7 @@ function redirectToDocs() {
 }
 
 function openDocs() {
+  closeShellDrawers()
   window.location.href = DOCS_URL
 }
 
@@ -1100,6 +1234,8 @@ function clearSessionState() {
   schoolGradeLevels.value = []
   employmentAssignmentTypes.value = []
   currentUserSessions.value = []
+  currentUserPreferences.value = null
+  currentUserGroups.value = []
   assets.value = []
   assetModels.value = []
   assetManufacturers.value = []
@@ -1184,6 +1320,28 @@ const selectedTenantFilterLabel = computed(() => {
   return tenantFilterOptions.value.find((option) => option.value === selectedTenantFilter.value)?.label || 'Tenant scope'
 })
 
+function contextRecordKey(record, fallback = '') {
+  return (
+    record?.key ||
+    record?.code ||
+    record?.slug ||
+    record?.short_key ||
+    record?.shortName ||
+    record?.name ||
+    fallback
+  )
+}
+
+const selectedTenantRecord = computed(() =>
+  tenantScopeOptions.value.find((tenant) => tenant.id === selectedTenantFilter.value) ||
+  tenants.value.find((tenant) => tenant.id === selectedTenantFilter.value) ||
+  null,
+)
+
+const selectedTenantFilterKey = computed(() =>
+  contextRecordKey(selectedTenantRecord.value, selectedTenantFilterLabel.value),
+)
+
 const projectFilterOptions = computed(() =>
   projects.value.map((project) => ({
     value: project.id,
@@ -1194,6 +1352,16 @@ const projectFilterOptions = computed(() =>
 const selectedProjectFilterLabel = computed(() => {
   return projectFilterOptions.value.find((option) => option.value === selectedProjectFilter.value)?.label || 'Project'
 })
+
+const selectedProjectRecord = computed(() =>
+  projects.value.find((project) => project.id === selectedProjectFilter.value) || null,
+)
+
+const selectedProjectFilterKey = computed(() =>
+  selectedProjectFilter.value
+    ? contextRecordKey(selectedProjectRecord.value, selectedProjectFilterLabel.value)
+    : 'Project',
+)
 
 const schoolFilterOptions = computed(() =>
   schools.value.map((school) => ({
@@ -1206,6 +1374,16 @@ const selectedSchoolFilterLabel = computed(() => {
   return schoolFilterOptions.value.find((option) => option.value === selectedSchoolFilter.value)?.label || 'School'
 })
 
+const selectedSchoolRecord = computed(() =>
+  schools.value.find((school) => school.id === selectedSchoolFilter.value) || null,
+)
+
+const selectedSchoolFilterKey = computed(() =>
+  selectedSchoolFilter.value
+    ? contextRecordKey(selectedSchoolRecord.value, selectedSchoolFilterLabel.value)
+    : 'School',
+)
+
 const schoolYearFilterOptions = computed(() =>
   schoolYears.value.map((schoolYear) => ({
     value: schoolYear.id,
@@ -1216,6 +1394,16 @@ const schoolYearFilterOptions = computed(() =>
 const selectedSchoolYearFilterLabel = computed(() => {
   return schoolYearFilterOptions.value.find((option) => option.value === selectedSchoolYearFilter.value)?.label || 'School year'
 })
+
+const selectedSchoolYearRecord = computed(() =>
+  schoolYears.value.find((schoolYear) => schoolYear.id === selectedSchoolYearFilter.value) || null,
+)
+
+const selectedSchoolYearFilterKey = computed(() =>
+  selectedSchoolYearFilter.value
+    ? contextRecordKey(selectedSchoolYearRecord.value, selectedSchoolYearFilterLabel.value)
+    : 'Year',
+)
 
 const schoolCalendarFilterOptions = computed(() =>
   schoolCalendars.value.map((schoolCalendar) => ({
@@ -1231,6 +1419,16 @@ const selectedSchoolCalendarFilterLabel = computed(() => {
   )
 })
 
+const selectedSchoolCalendarRecord = computed(() =>
+  schoolCalendars.value.find((schoolCalendar) => schoolCalendar.id === selectedSchoolCalendarFilter.value) || null,
+)
+
+const selectedSchoolCalendarFilterKey = computed(() =>
+  selectedSchoolCalendarFilter.value
+    ? contextRecordKey(selectedSchoolCalendarRecord.value, selectedSchoolCalendarFilterLabel.value)
+    : 'Calendar',
+)
+
 const contextSummary = computed(() => {
   const values = [
     selectedTenantFilterLabel.value,
@@ -1241,58 +1439,242 @@ const contextSummary = computed(() => {
   return values.length > 0 ? values.join(' / ') : 'Choose scope'
 })
 
-const contextMenuSections = computed(() => [
+const tenantContextSections = computed(() => [
+  {
+    id: 'tenants',
+    label: 'Tenant',
+    options: tenantFilterOptions.value,
+    selectedValue: selectedTenantFilter.value,
+    selectedLabel: selectedTenantFilterLabel.value,
+    onSelect: handleTenantFilterChange,
+  },
+])
+
+const projectContextSections = computed(() => [
+  {
+    id: 'projects',
+    label: 'Project',
+    options: projectFilterOptions.value,
+    selectedValue: selectedProjectFilter.value,
+    selectedLabel: selectedProjectFilterLabel.value,
+    onSelect: handleProjectFilterChange,
+  },
+])
+
+const schoolContextSections = computed(() => [
+  {
+    id: 'schools',
+    label: 'School',
+    options: schoolFilterOptions.value,
+    selectedValue: selectedSchoolFilter.value,
+    selectedLabel: selectedSchoolFilterLabel.value,
+    onSelect: handleSchoolFilterChange,
+  },
+])
+
+const schoolYearContextSections = computed(() => [
+  {
+    id: 'school-years',
+    label: 'School Year',
+    options: schoolYearFilterOptions.value,
+    selectedValue: selectedSchoolYearFilter.value,
+    selectedLabel: selectedSchoolYearFilterLabel.value,
+    onSelect: handleSchoolYearFilterChange,
+  },
+])
+
+const schoolCalendarContextSections = computed(() => [
+  {
+    id: 'school-calendars',
+    label: 'Calendar',
+    options: schoolCalendarFilterOptions.value,
+    selectedValue: selectedSchoolCalendarFilter.value,
+    selectedLabel: selectedSchoolCalendarFilterLabel.value,
+    onSelect: handleSchoolCalendarFilterChange,
+  },
+])
+
+const contextMenuGroups = computed(() => [
+  {
+    id: 'tenant',
+    label: 'Tenant Context',
+    shortLabel: 'Tenant',
+    tone: 'tenant',
+    currentLabel: selectedTenantFilterLabel.value,
+    currentKey: selectedTenantFilterKey.value,
+    isSelected: Boolean(selectedTenantFilter.value),
+    sections: tenantContextSections.value,
+  },
+  {
+    id: 'project',
+    label: 'Project Context',
+    shortLabel: 'Project',
+    tone: 'project',
+    currentLabel: selectedProjectFilter.value ? selectedProjectFilterLabel.value : 'No project selected',
+    currentKey: selectedProjectFilterKey.value,
+    isSelected: Boolean(selectedProjectFilter.value),
+    sections: projectContextSections.value,
+  },
+  {
+    id: 'school',
+    label: 'School Context',
+    shortLabel: 'School',
+    tone: 'school',
+    currentLabel: selectedSchoolFilter.value ? selectedSchoolFilterLabel.value : 'No school selected',
+    currentKey: selectedSchoolFilterKey.value,
+    isSelected: Boolean(selectedSchoolFilter.value),
+    sections: schoolContextSections.value,
+  },
+  {
+    id: 'school-year',
+    label: 'School Year Context',
+    shortLabel: 'School Year',
+    tone: 'school-year',
+    currentLabel: selectedSchoolYearFilter.value ? selectedSchoolYearFilterLabel.value : 'No school year selected',
+    currentKey: selectedSchoolYearFilterKey.value,
+    isSelected: Boolean(selectedSchoolYearFilter.value),
+    sections: schoolYearContextSections.value,
+  },
+  {
+    id: 'school-calendar',
+    label: 'School Calendar Context',
+    shortLabel: 'School Calendar',
+    tone: 'school-calendar',
+    currentLabel: selectedSchoolCalendarFilter.value ? selectedSchoolCalendarFilterLabel.value : 'No calendar selected',
+    currentKey: selectedSchoolCalendarFilterKey.value,
+    isSelected: Boolean(selectedSchoolCalendarFilter.value),
+    sections: schoolCalendarContextSections.value,
+  },
+])
+
+const topBarContextMenus = computed(() => [
+  {
+    ...contextMenuGroups.value.find((group) => group.id === 'school-calendar'),
+    icon: CalendarDays,
+  },
+  {
+    ...contextMenuGroups.value.find((group) => group.id === 'school-year'),
+    icon: CalendarRange,
+  },
+  {
+    ...contextMenuGroups.value.find((group) => group.id === 'school'),
+    icon: Building2,
+  },
+  {
+    ...contextMenuGroups.value.find((group) => group.id === 'project'),
+    icon: Layers,
+  },
+  {
+    ...contextMenuGroups.value.find((group) => group.id === 'tenant'),
+    icon: Building2,
+  },
+])
+
+const mePortalContextCards = computed(() => [
+  {
+    id: 'tenant',
+    label: 'Current tenant',
+    value: selectedTenantFilterLabel.value,
+    key: selectedTenantFilterKey.value,
+    path: '/tenants',
+  },
+  {
+    id: 'project',
+    label: 'Current project',
+    value: selectedProjectFilter.value ? selectedProjectFilterLabel.value : 'Not selected',
+    key: selectedProjectFilterKey.value,
+    path: '/projects',
+  },
+  {
+    id: 'school',
+    label: 'Current school',
+    value: selectedSchoolFilter.value ? selectedSchoolFilterLabel.value : 'Not selected',
+    key: selectedSchoolFilterKey.value,
+    path: '/schools',
+  },
+  {
+    id: 'school-year',
+    label: 'Current school year',
+    value: selectedSchoolYearFilter.value ? selectedSchoolYearFilterLabel.value : 'Not selected',
+    key: selectedSchoolYearFilterKey.value,
+    path: '/school-years',
+  },
+  {
+    id: 'calendar',
+    label: 'Current calendar',
+    value: selectedSchoolCalendarFilter.value ? selectedSchoolCalendarFilterLabel.value : 'Not selected',
+    key: selectedSchoolCalendarFilterKey.value,
+    path: '/school-calendars',
+  },
+])
+
+const mePortalEndpointCards = computed(() => [
+  { path: '/me', method: 'GET', label: 'Profile', count: currentUser.value ? 1 : 0 },
+  { path: '/me/preferences', method: 'GET/PATCH', label: 'Preferences', count: currentUserPreferences.value ? 1 : 0 },
+  { path: '/me/sessions', method: 'GET/DELETE', label: 'Sessions', count: currentUserSessions.value.length },
+  { path: '/me/tenants', method: 'GET', label: 'Tenants', count: tenantScopeOptions.value.length },
+  { path: '/me/current-tenant', method: 'GET/POST', label: 'Current tenant', count: selectedTenantFilter.value ? 1 : 0 },
+  { path: '/me/projects', method: 'GET', label: 'Projects', count: projects.value.length },
+  { path: '/me/current-project', method: 'GET/POST', label: 'Current project', count: selectedProjectFilter.value ? 1 : 0 },
+  { path: '/me/groups', method: 'GET', label: 'Groups', count: currentUserGroups.value.length },
+  { path: '/me/issues', method: 'GET', label: 'Issues', count: issues.value.length },
+  { path: '/me/schools', method: 'GET', label: 'Schools', count: schools.value.length },
+  { path: '/me/current-school', method: 'GET/POST', label: 'Current school', count: selectedSchoolFilter.value ? 1 : 0 },
+  { path: '/me/school-years', method: 'GET', label: 'School years', count: schoolYears.value.length },
+  { path: '/me/current-school-year', method: 'GET/POST', label: 'Current school year', count: selectedSchoolYearFilter.value ? 1 : 0 },
+  { path: '/me/school-calendars', method: 'GET', label: 'Calendars', count: schoolCalendars.value.length },
+  {
+    path: '/me/current-school-calendar',
+    method: 'GET/POST',
+    label: 'Current calendar',
+    count: selectedSchoolCalendarFilter.value ? 1 : 0,
+  },
+  { path: '/me/signout', method: 'POST', label: 'Sign out', count: 1 },
+])
+
+const mePortalCollections = computed(() => [
   {
     id: 'tenants',
     label: 'Tenants',
-    manageLabel: 'Manage tenants',
-    managePath: '/tenants',
-    manageActive: isTenantsPage.value,
-    options: tenantFilterOptions.value,
-    selectedValue: selectedTenantFilter.value,
-    onSelect: handleTenantFilterChange,
+    path: '/tenants',
+    records: tenantScopeOptions.value,
+    empty: 'No tenant access.',
   },
   {
     id: 'projects',
     label: 'Projects',
-    manageLabel: 'Manage projects',
-    managePath: '/projects',
-    manageActive: isProjectsPage.value,
-    options: projectFilterOptions.value,
-    selectedValue: selectedProjectFilter.value,
-    onSelect: handleProjectFilterChange,
+    path: '/projects',
+    records: projects.value,
+    empty: 'No projects available.',
   },
   {
-    id: 'schools',
-    label: 'Schools',
-    manageLabel: 'Manage schools',
-    managePath: '/schools',
-    manageActive: isSchoolsPage.value,
-    options: schoolFilterOptions.value,
-    selectedValue: selectedSchoolFilter.value,
-    onSelect: handleSchoolFilterChange,
+    id: 'groups',
+    label: 'Groups',
+    path: '/groups',
+    records: currentUserGroups.value,
+    empty: 'No group memberships.',
   },
   {
-    id: 'school-years',
-    label: 'School Years',
-    manageLabel: 'Manage years',
-    managePath: '/school-years',
-    manageActive: isSchoolYearsPage.value,
-    options: schoolYearFilterOptions.value,
-    selectedValue: selectedSchoolYearFilter.value,
-    onSelect: handleSchoolYearFilterChange,
-  },
-  {
-    id: 'school-calendars',
-    label: 'Calendars',
-    manageLabel: 'Manage calendars',
-    managePath: '/school-calendars',
-    manageActive: isSchoolCalendarsPage.value,
-    options: schoolCalendarFilterOptions.value,
-    selectedValue: selectedSchoolCalendarFilter.value,
-    onSelect: handleSchoolCalendarFilterChange,
+    id: 'issues',
+    label: 'Issues',
+    path: '/issues',
+    records: issues.value,
+    empty: 'No issues in the current project.',
   },
 ])
+
+function portalRecordTitle(record) {
+  return record?.name || record?.title || record?.username || record?.key || record?.id || 'Untitled'
+}
+
+function portalRecordMeta(record) {
+  if (!record) return ''
+  if (record.key) return record.key
+  if (record.status) return formatFieldName(record.status)
+  if (record.email) return record.email
+  if (record.created_at) return formatDate(record.created_at)
+  return record.id || ''
+}
 
 function assetModelName(modelId) {
   return assetModels.value.find((assetModel) => assetModel.id === modelId)?.name || modelId
@@ -1387,6 +1769,61 @@ function openObjectDetail(basePath, record) {
 
 function closeObjectDetail(basePath) {
   pushPath(basePath)
+}
+
+function startEditingUser(user) {
+  if (!user?.id) return
+
+  userEditForm.id = user.id
+  userEditForm.username = user.username || ''
+  userEditForm.email = user.email || ''
+  userEditForm.personId = user.person_id || ''
+  userEditForm.password = ''
+  pushPath(`/users/${user.id}/edit`)
+}
+
+function startCreatingUser() {
+  userEditForm.id = ''
+  userEditForm.username = ''
+  userEditForm.email = ''
+  userEditForm.personId = ''
+  userEditForm.password = ''
+  pushPath('/users/create')
+}
+
+function syncUserEditFormFromRoute() {
+  if (isUserDetailCreating.value) {
+    if (!userEditForm.id && !userEditForm.username && !userEditForm.email && !userEditForm.personId && !userEditForm.password) return
+
+    userEditForm.id = ''
+    userEditForm.username = ''
+    userEditForm.email = ''
+    userEditForm.personId = ''
+    userEditForm.password = ''
+    return
+  }
+  if (!isUserDetailEditing.value) return
+  const user = focusedObject(users.value, '/users')
+  if (!user || userEditForm.id === user.id) return
+
+  userEditForm.id = user.id
+  userEditForm.username = user.username || ''
+  userEditForm.email = user.email || ''
+  userEditForm.personId = user.person_id || ''
+  userEditForm.password = ''
+}
+
+function cancelEditingUser() {
+  if (isUserDetailCreating.value) {
+    pushPath('/users')
+    return
+  }
+  if (userEditForm.id) {
+    pushPath(`/users/${userEditForm.id}`)
+    return
+  }
+
+  pushPath('/users')
 }
 
 function canManageAsset(asset) {
@@ -1767,13 +2204,70 @@ async function handleSchoolCalendarFilterChange(nextSchoolCalendarFilter = selec
 async function loadUsers() {
   if (!currentUser.value) return
 
-  users.value = await api.users.list()
+  users.value = await api.system.users.list()
+}
+
+async function updateUser() {
+  if (!userEditForm.id) return
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const body = {
+      username: userEditForm.username.trim() || undefined,
+      email: userEditForm.email.trim() || undefined,
+      person_id: userEditForm.personId.trim() || null,
+      password: userEditForm.password || undefined,
+    }
+    const updatedUser = await api.system.users.update(userEditForm.id, body)
+
+    users.value = users.value.map((user) => (user.id === updatedUser.id ? updatedUser : user))
+    if (currentUser.value?.id === updatedUser.id) {
+      currentUser.value = {
+        ...currentUser.value,
+        username: updatedUser.username,
+        email: updatedUser.email,
+        person_id: updatedUser.person_id,
+      }
+    }
+    userEditForm.password = ''
+    setMessage('User updated.')
+    pushPath(`/users/${updatedUser.id}`)
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function createUser() {
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    const createdUser = await api.system.users.create({
+      username: userEditForm.username.trim(),
+      email: userEditForm.email.trim(),
+      password: userEditForm.password,
+      person_id: userEditForm.personId.trim() || null,
+    })
+
+    users.value = [createdUser, ...users.value]
+    userEditForm.password = ''
+    setMessage('User created.')
+    pushPath(`/users/${createdUser.id}`)
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
 }
 
 async function loadUserGroups() {
   if (!currentUser.value) return
 
-  userGroups.value = await api.groups.list()
+  userGroups.value = await api.system.groups.list()
 }
 
 async function loadProjects() {
@@ -1807,6 +2301,8 @@ async function loadApiSuiteCollections() {
     nextSchoolGradeLevels,
     nextEmploymentAssignmentTypes,
     nextCurrentUserSessions,
+    nextCurrentUserPreferences,
+    nextCurrentUserGroups,
   ] = await Promise.all([
     api.configurationItems.list(),
     api.contacts.list(),
@@ -1823,6 +2319,8 @@ async function loadApiSuiteCollections() {
     api.schoolGradeLevels.list(),
     api.employmentAssignmentTypes.list(),
     api.me.sessions(),
+    api.me.preferences(),
+    api.me.groups(),
   ])
 
   configurationItems.value = nextConfigurationItems
@@ -1840,6 +2338,25 @@ async function loadApiSuiteCollections() {
   schoolGradeLevels.value = nextSchoolGradeLevels
   employmentAssignmentTypes.value = nextEmploymentAssignmentTypes
   currentUserSessions.value = nextCurrentUserSessions
+  currentUserPreferences.value = nextCurrentUserPreferences
+  currentUserGroups.value = nextCurrentUserGroups
+}
+
+async function deleteCurrentUserSession(sessionId) {
+  if (!sessionId) return
+
+  isLoading.value = true
+  setMessage('')
+
+  try {
+    await api.me.deleteSession(sessionId)
+    currentUserSessions.value = await api.me.sessions()
+    setMessage('Session deleted.')
+  } catch (error) {
+    setMessage(error.message)
+  } finally {
+    isLoading.value = false
+  }
 }
 
 async function loadAssetManufacturers() {
@@ -1872,7 +2389,7 @@ async function loadAssetTypes() {
 async function loadTenants() {
   if (!currentUser.value) return
 
-  tenants.value = await api.tenants.list()
+  tenants.value = await api.system.tenants.list()
 }
 
 async function loadAssets() {
@@ -2165,9 +2682,16 @@ async function createTenant() {
   setMessage('')
 
   try {
-    await api.tenants.create({ name: tenantForm.name }, { scoped: false })
+    await api.system.tenants.create(
+      {
+        name: tenantForm.name,
+        key: tenantForm.key.trim() || undefined,
+      },
+      { scoped: false },
+    )
 
     tenantForm.name = ''
+    tenantForm.key = ''
     await loadCurrentUser()
   } catch (error) {
     setMessage(error.message)
@@ -2202,7 +2726,7 @@ async function updateTenant(tenant) {
   setMessage('')
 
   try {
-    const updatedTenant = await api.tenants.update(tenant.id, { name: trimmedName })
+    const updatedTenant = await api.system.tenants.update(tenant.id, { name: trimmedName })
 
     tenants.value = tenants.value.map((item) => (item.id === updatedTenant.id ? updatedTenant : item))
     await loadTenantScopeOptions()
@@ -2227,7 +2751,7 @@ async function deleteTenant(tenant) {
   setMessage('')
 
   try {
-    await api.tenants.delete(tenant.id)
+    await api.system.tenants.delete(tenant.id)
 
     await loadCurrentUser()
     if (isTenantsPage.value) {
@@ -2420,10 +2944,12 @@ async function createProject() {
   try {
     const createdProject = await api.projects.create({
       name: projectForm.name,
+      key: projectForm.key.trim() || undefined,
       description: projectForm.description || null,
     })
 
     projectForm.name = ''
+    projectForm.key = ''
     projectForm.description = ''
     await api.me.setCurrentProject({ project_id: createdProject.id })
     await loadProjectFilterOptions()
@@ -2625,9 +3151,13 @@ async function createSchool() {
   setMessage('')
 
   try {
-    const createdSchool = await api.schools.create({ name: schoolForm.name })
+    const createdSchool = await api.schools.create({
+      name: schoolForm.name,
+      key: schoolForm.key.trim() || undefined,
+    })
 
     schoolForm.name = ''
+    schoolForm.key = ''
     await api.me.setCurrentSchool({ school_id: createdSchool.id })
     await loadSchoolFilterOptions()
     await loadSchoolCalendarFilterOptions()
@@ -2646,11 +3176,13 @@ async function createSchoolYear() {
   try {
     const createdSchoolYear = await api.schoolYears.create({
       name: schoolYearForm.name,
+      key: schoolYearForm.key.trim() || undefined,
       start: schoolYearForm.start,
       end: schoolYearForm.end,
     })
 
     schoolYearForm.name = ''
+    schoolYearForm.key = ''
     schoolYearForm.start = ''
     schoolYearForm.end = ''
     await api.me.setCurrentSchoolYear({ school_year_id: createdSchoolYear.id })
@@ -2673,9 +3205,11 @@ async function createSchoolCalendar() {
       school_id: schoolCalendarForm.schoolId,
       calendar_id: schoolCalendarForm.calendarId,
       name: schoolCalendarForm.name,
+      key: schoolCalendarForm.key.trim() || undefined,
     })
 
     schoolCalendarForm.name = ''
+    schoolCalendarForm.key = ''
     await api.me.setCurrentSchoolCalendar({ school_calendar_id: createdSchoolCalendar.id })
     await loadSchoolCalendarFilterOptions()
     schoolEnrollmentForm.calendarId = createdSchoolCalendar.id
@@ -2769,7 +3303,7 @@ async function createUserGroup() {
   setMessage('')
 
   try {
-    await api.groups.create({ name: userGroupForm.name })
+    await api.system.groups.create({ name: userGroupForm.name })
 
     userGroupForm.name = ''
     await loadUserGroups()
@@ -2919,6 +3453,10 @@ watch([currentPath, assetModels, assets], () => {
   syncObjectFocusFromPath()
 })
 
+watch([currentPath, users], () => {
+  syncUserEditFormFromRoute()
+})
+
 onMounted(async () => {
   window.addEventListener('popstate', syncPath)
   window.addEventListener('resize', syncViewport)
@@ -2965,17 +3503,32 @@ onUnmounted(() => {
       v-else-if="protectedRouteActive"
       class="app-frame"
       :class="{
-        'app-frame--top-menu': isTopMenuLayout,
-        'app-frame--sidebar-collapsed': isSidebarCollapsed && !isTopMenuLayout && !isMobileViewport,
+        'app-frame--sidebar-collapsed': isSidebarCollapsed && !isMobileViewport,
+        'app-frame--nav-open': isNavDrawerOpen,
+        'app-frame--controls-open': isControlsDrawerOpen,
       }"
     >
-      <aside
-        v-if="isAuthenticated && !isTopMenuLayout"
-        class="left-menu"
-        :class="{ 'left-menu--collapsed': isSidebarCollapsed && !isMobileViewport }"
-        aria-label="Primary navigation"
-      >
-        <div class="menu-brand">
+      <button
+        v-if="isMobileViewport && (isNavDrawerOpen || isControlsDrawerOpen)"
+        class="shell-drawer-backdrop"
+        type="button"
+        aria-label="Close menu"
+        @click="closeShellDrawers"
+      ></button>
+
+      <header v-if="isAuthenticated" class="top-menu" aria-label="Application controls">
+        <button
+          v-if="isMobileViewport"
+          class="menu-item top-menu-action top-menu-edge-action"
+          type="button"
+          aria-label="Open navigation"
+          :aria-expanded="isNavDrawerOpen"
+          @click="toggleNavDrawer"
+        >
+          <PanelLeftOpen class="menu-icon" />
+        </button>
+
+        <div class="top-menu-brand">
           <span class="menu-logo">N</span>
           <div>
             <strong>Nexus</strong>
@@ -2983,6 +3536,124 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <div v-if="!isMobileViewport" class="top-menu-search">
+          <Search class="toolbar-search-icon" aria-hidden="true" />
+          <Input
+            class="toolbar-search-input toolbar-search-input--dark"
+            type="search"
+            placeholder="Search Nexus"
+            aria-label="Search Nexus"
+          />
+        </div>
+
+        <div v-if="!isMobileViewport" class="top-menu-actions">
+          <div
+            v-for="group in topBarContextMenus"
+            :key="group.id"
+            class="menu-item-group top-menu-group"
+          >
+            <button
+              class="menu-item top-menu-action top-menu-context-action"
+              :class="[`top-menu-context-action--${group.tone}`, { 'top-menu-context-action--empty': !group.isSelected }]"
+              type="button"
+              :disabled="isLoading"
+              :title="`${group.shortLabel}: ${group.currentLabel}`"
+            >
+              <component :is="group.icon" class="menu-icon" />
+              <span class="top-menu-context-copy">
+                <span>{{ group.shortLabel }}</span>
+                <strong>{{ group.currentKey }}</strong>
+              </span>
+            </button>
+            <div class="menu-popout top-menu-popout top-menu-popout--right menu-popout--context" role="menu" :aria-label="`${group.label} filter menu`">
+              <div class="menu-popout-header-group">
+                <p class="menu-popout-header">{{ group.label }}</p>
+                <p class="menu-popout-caption">{{ group.currentLabel }}</p>
+              </div>
+              <div
+                class="context-menu-group"
+                :class="[`context-menu-group--${group.tone}`, { 'context-menu-group--selected': group.isSelected }]"
+              >
+                <div class="context-menu-group-header">
+                  <span class="context-menu-dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>{{ group.label }}</strong>
+                    <span>{{ group.currentLabel }}</span>
+                  </div>
+                </div>
+                <div v-for="section in group.sections" :key="section.id" class="context-menu-section">
+                  <div class="context-menu-section-header">
+                    <span>{{ section.label }}</span>
+                    <small>{{ section.selectedValue ? section.selectedLabel : 'Not selected' }}</small>
+                  </div>
+                  <div class="context-menu-options">
+                    <button
+                      v-for="option in section.options"
+                      :key="option.value"
+                      class="context-menu-option"
+                      :class="{ active: option.value === section.selectedValue }"
+                      type="button"
+                      @click="section.onSelect(option.value)"
+                    >
+                      {{ option.label }}
+                    </button>
+                    <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="menu-item-group top-menu-group">
+            <button class="menu-item top-menu-action top-menu-user-action" type="button" :title="currentUser.email">
+              <UserRound class="menu-icon" />
+              <span>{{ currentUser.username }}</span>
+            </button>
+            <div class="menu-popout top-menu-popout top-menu-popout--right" role="menu" aria-label="User menu">
+              <div class="menu-popout-header-group">
+                <p class="menu-popout-header">User</p>
+                <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
+              </div>
+              <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
+                <LogOut class="menu-icon" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            class="menu-item top-menu-action top-menu-docs-action"
+            type="button"
+            aria-label="Open docs"
+            title="Docs"
+            @click="openDocs"
+          >
+            <BookOpen class="menu-icon" />
+            <span>Docs</span>
+          </button>
+        </div>
+
+        <button
+          v-else
+          class="menu-item top-menu-action top-menu-edge-action"
+          type="button"
+          aria-label="Open context and user controls"
+          :aria-expanded="isControlsDrawerOpen"
+          @click="toggleControlsDrawer"
+        >
+          <UserRound class="menu-icon" />
+        </button>
+      </header>
+
+      <aside
+        v-if="isAuthenticated"
+        class="left-menu"
+        :class="{
+          'left-menu--collapsed': isSidebarCollapsed && !isMobileViewport,
+          'left-menu--drawer-open': isNavDrawerOpen,
+        }"
+        aria-label="Primary navigation"
+      >
         <div v-show="!isSidebarCollapsed || isMobileViewport" class="menu-search">
           <Input
             v-model="menuFilter"
@@ -3003,36 +3674,55 @@ onUnmounted(() => {
                 v-for="group in groupedMenu"
                 :key="group.id"
                 class="menu-item-group"
-                :class="{ 'menu-item-group--open': openMenuGroupId === group.id }"
+                :class="{
+                  'menu-item-group--open': openMenuGroupId === group.id,
+                  'menu-item-group--split': Boolean(group.path),
+                }"
               >
                 <button
                   class="menu-item menu-item--top-level"
                   :class="{ active: group.active }"
                   type="button"
                   :aria-label="menuAriaLabel(group.label)"
-                  :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
-                  :aria-expanded="group.items.length > 0 ? openMenuGroupId === group.id : undefined"
+                  :aria-haspopup="!group.path && group.items.length > 0 ? 'menu' : undefined"
+                  :aria-expanded="!group.path && group.items.length > 0 ? openMenuGroupId === group.id : undefined"
                   @click="runTopLevelGroup(group)"
                 >
                   <component :is="group.icon" class="menu-icon" />
                   <span>{{ group.label }}</span>
                   <ChevronRight
-                    v-if="group.items.filter((item) => item.type === 'item').length > 1"
+                    v-if="!group.path && group.items.filter((item) => item.type === 'item').length > 1"
                     class="menu-caret-icon"
                     aria-hidden="true"
                   />
                 </button>
+                <button
+                  v-if="group.path && group.items.length > 0"
+                  class="menu-submenu-toggle"
+                  type="button"
+                  :aria-label="`${group.label} menu`"
+                  aria-haspopup="menu"
+                  :aria-expanded="openMenuGroupId === group.id"
+                  @click.stop.prevent="toggleMenuGroup(group)"
+                >
+                  <ChevronRight class="menu-caret-icon" aria-hidden="true" />
+                </button>
 
                 <div
                   v-if="group.items.length > 0"
-                  class="menu-popout"
+                  class="menu-popout menu-popout--columns"
                   role="menu"
                   :aria-label="`${group.label} submenu`"
                 >
-                  <template v-for="item in group.items" :key="`${group.id}-${item.label}-${item.type}`">
-                    <p v-if="item.type === 'header'" class="menu-popout-header">{{ item.label }}</p>
+                  <div
+                    v-for="section in group.sections"
+                    :key="`${group.id}-${section.label}`"
+                    class="menu-popout-column"
+                  >
+                    <p class="menu-popout-header">{{ section.label }}</p>
                     <button
-                      v-else
+                      v-for="item in section.items"
+                      :key="`${group.id}-${section.label}-${item.path}`"
                       class="menu-item menu-item--submenu"
                       :class="{ active: item.active }"
                       type="button"
@@ -3042,7 +3732,7 @@ onUnmounted(() => {
                       <component :is="item.icon" class="menu-icon" />
                       <span>{{ item.label }}</span>
                     </button>
-                  </template>
+                  </div>
                 </div>
               </div>
             </template>
@@ -3065,112 +3755,6 @@ onUnmounted(() => {
         </nav>
 
         <div class="menu-footer">
-          <div v-if="currentUser" class="menu-user">
-            <div class="menu-item-group menu-item-group--footer">
-              <button
-                class="menu-item menu-item--footer-menu"
-                type="button"
-                :disabled="isLoading"
-              >
-                <Layers class="menu-icon" />
-                <div class="menu-footer-trigger-copy">
-                  <strong>Context</strong>
-                  <span class="menu-footer-trigger-value">{{ contextSummary }}</span>
-                </div>
-                <ChevronRight class="menu-caret-icon" aria-hidden="true" />
-              </button>
-
-              <div class="menu-popout menu-popout--footer menu-popout--context" role="menu" aria-label="Context filter menu">
-                <div class="menu-popout-header-group">
-                  <p class="menu-popout-header">Context</p>
-                  <p class="menu-popout-caption">Choose the active tenant, project, and education scope.</p>
-                </div>
-
-                <div v-for="section in contextMenuSections" :key="section.id" class="context-menu-section">
-                  <div class="context-menu-section-header">
-                    <span>{{ section.label }}</span>
-                    <button
-                      class="context-menu-manage"
-                      :class="{ active: section.manageActive }"
-                      type="button"
-                      @click="pushPath(section.managePath)"
-                    >
-                      {{ section.manageLabel }}
-                    </button>
-                  </div>
-                  <div class="context-menu-options">
-                    <button
-                      v-for="option in section.options"
-                      :key="option.value"
-                      class="context-menu-option"
-                      :class="{ active: option.value === section.selectedValue }"
-                      type="button"
-                      @click="section.onSelect(option.value)"
-                    >
-                      {{ option.label }}
-                    </button>
-                    <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="menu-item-group menu-item-group--footer">
-              <button class="menu-item menu-item--footer-menu" type="button">
-                <UserRound class="menu-icon" />
-                <div class="menu-footer-trigger-copy">
-                  <strong>User</strong>
-                  <span class="menu-footer-trigger-value">{{ currentUser.username }}</span>
-                </div>
-                <ChevronRight class="menu-caret-icon" aria-hidden="true" />
-              </button>
-
-              <div class="menu-popout menu-popout--footer" role="menu" aria-label="User menu">
-                <div class="menu-popout-header-group">
-                  <p class="menu-popout-header">User</p>
-                  <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
-                </div>
-                <button
-                  class="menu-item menu-item--submenu"
-                  type="button"
-                  @click="setMenuLayout('topbar')"
-                >
-                  <PanelTop class="menu-icon" />
-                  <span>Use top bar menu</span>
-                </button>
-                <button
-                  class="menu-item menu-item--submenu"
-                  :class="{ active: isOptionalObjectPath('/me/sessions', currentPath) }"
-                  type="button"
-                  @click="pushPath('/me/sessions')"
-                >
-                  <ClipboardList class="menu-icon" />
-                  <span>Sessions</span>
-                </button>
-                <button
-                  class="menu-item menu-item--submenu menu-item--danger"
-                  type="button"
-                  @click="signOut"
-                >
-                  <LogOut class="menu-icon" />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            </div>
-
-            <button
-              class="menu-item menu-item--footer-menu"
-              type="button"
-              aria-label="Open docs"
-              @click="openDocs"
-            >
-              <BookOpen class="menu-icon" />
-              <div class="menu-footer-trigger-copy">
-                <strong>Docs</strong>
-                <span class="menu-footer-trigger-value">Project docs</span>
-              </div>
-            </button>
-          </div>
           <div class="menu-footer-actions">
             <span class="app-version">{{ APP_VERSION }}</span>
             <button
@@ -3187,154 +3771,64 @@ onUnmounted(() => {
         </div>
       </aside>
 
-      <header v-if="isAuthenticated && isTopMenuLayout" class="top-menu" aria-label="Application menu">
-        <div class="top-menu-brand">
-          <span class="menu-logo">N</span>
-          <div>
-            <strong>Nexus</strong>
-            <span>by McGuire Technology</span>
+      <aside
+        v-if="isAuthenticated && isMobileViewport"
+        class="controls-drawer"
+        :class="{ 'controls-drawer--open': isControlsDrawerOpen }"
+        aria-label="Context and user controls"
+      >
+        <div class="menu-popout-header-group">
+          <p class="menu-popout-header">Context</p>
+          <p class="menu-popout-caption">{{ contextSummary }}</p>
+        </div>
+
+        <div
+          v-for="group in contextMenuGroups"
+          :key="group.id"
+          class="context-menu-group"
+          :class="[`context-menu-group--${group.tone}`, { 'context-menu-group--selected': group.isSelected }]"
+        >
+          <div class="context-menu-group-header">
+            <span class="context-menu-dot" aria-hidden="true"></span>
+            <div>
+              <strong>{{ group.label }}</strong>
+              <span>{{ group.currentLabel }}</span>
+            </div>
+          </div>
+          <div v-for="section in group.sections" :key="section.id" class="context-menu-section">
+            <div class="context-menu-section-header">
+              <span>{{ section.label }}</span>
+              <small>{{ section.selectedValue ? section.selectedLabel : 'Not selected' }}</small>
+            </div>
+            <div class="context-menu-options">
+              <button
+                v-for="option in section.options"
+                :key="option.value"
+                class="context-menu-option"
+                :class="{ active: option.value === section.selectedValue }"
+                type="button"
+                @click="section.onSelect(option.value)"
+              >
+                {{ option.label }}
+              </button>
+              <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
+            </div>
           </div>
         </div>
 
-        <div class="top-menu-search">
-          <Input
-            v-model="menuFilter"
-            class="menu-search-input"
-            type="search"
-            placeholder="Filter navigation"
-            aria-label="Filter navigation"
-          />
-        </div>
-
-        <nav class="top-menu-nav" aria-label="Primary navigation">
-          <div
-            v-for="group in groupedMenu"
-            :key="group.id"
-            class="menu-item-group top-menu-group"
-            :class="{ 'menu-item-group--open': openMenuGroupId === group.id }"
-          >
-            <button
-              class="menu-item menu-item--top-level top-menu-item"
-              :class="{ active: group.active }"
-              type="button"
-              :aria-haspopup="group.items.length > 0 ? 'menu' : undefined"
-              :aria-expanded="group.items.length > 0 ? openMenuGroupId === group.id : undefined"
-              @click="runTopLevelGroup(group)"
-            >
-              <component :is="group.icon" class="menu-icon" />
-              <span>{{ group.label }}</span>
-            </button>
-
-            <div
-              v-if="group.items.length > 0"
-              class="menu-popout top-menu-popout"
-              role="menu"
-              :aria-label="`${group.label} submenu`"
-            >
-              <template v-for="item in group.items" :key="`top-${group.id}-${item.label}-${item.type}`">
-                <p v-if="item.type === 'header'" class="menu-popout-header">{{ item.label }}</p>
-                <button
-                  v-else
-                  class="menu-item menu-item--submenu"
-                  :class="{ active: item.active }"
-                  type="button"
-                  @click.stop.prevent="runGroupedMenuItem(item)"
-                >
-                  <component :is="item.icon" class="menu-icon" />
-                  <span>{{ item.label }}</span>
-                </button>
-              </template>
-            </div>
-          </div>
-        </nav>
-
-        <div class="top-menu-actions">
-          <div class="menu-item-group top-menu-group">
-            <button class="menu-item top-menu-action" type="button" :disabled="isLoading">
-              <Layers class="menu-icon" />
-              <span>Context</span>
-            </button>
-            <div class="menu-popout top-menu-popout top-menu-popout--right menu-popout--context" role="menu" aria-label="Context filter menu">
-              <div class="menu-popout-header-group">
-                <p class="menu-popout-header">Context</p>
-                <p class="menu-popout-caption">{{ contextSummary }}</p>
-              </div>
-              <div v-for="section in contextMenuSections" :key="section.id" class="context-menu-section">
-                <div class="context-menu-section-header">
-                  <span>{{ section.label }}</span>
-                  <button
-                    class="context-menu-manage"
-                    :class="{ active: section.manageActive }"
-                    type="button"
-                    @click="pushPath(section.managePath)"
-                  >
-                    {{ section.manageLabel }}
-                  </button>
-                </div>
-                <div class="context-menu-options">
-                  <button
-                    v-for="option in section.options"
-                    :key="option.value"
-                    class="context-menu-option"
-                    :class="{ active: option.value === section.selectedValue }"
-                    type="button"
-                    @click="section.onSelect(option.value)"
-                  >
-                    {{ option.label }}
-                  </button>
-                  <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="menu-item-group top-menu-group">
-            <button class="menu-item top-menu-action" type="button">
-              <UserRound class="menu-icon" />
-              <span>{{ currentUser.username }}</span>
-            </button>
-            <div class="menu-popout top-menu-popout top-menu-popout--right" role="menu" aria-label="User menu">
-              <div class="menu-popout-header-group">
-                <p class="menu-popout-header">User</p>
-                <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
-              </div>
-              <button
-                v-if="!isMobileViewport"
-                class="menu-item menu-item--submenu"
-                type="button"
-                @click="setMenuLayout('sidebar')"
-              >
-                <PanelLeftOpen class="menu-icon" />
-                <span>Use sidebar menu</span>
-              </button>
-              <button
-                class="menu-item menu-item--submenu"
-                :class="{ active: isOptionalObjectPath('/me/sessions', currentPath) }"
-                type="button"
-                @click="pushPath('/me/sessions')"
-              >
-                <ClipboardList class="menu-icon" />
-                <span>Sessions</span>
-              </button>
-              <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
-                <LogOut class="menu-icon" />
-                <span>Sign out</span>
-              </button>
-            </div>
-          </div>
-
-          <button
-            class="menu-item top-menu-action"
-            type="button"
-            aria-label="Open docs"
-            title="Docs"
-            @click="openDocs"
-          >
+        <div class="controls-drawer-section">
+          <p class="menu-popout-header">User</p>
+          <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
+          <button class="menu-item menu-item--submenu" type="button" @click="openDocs">
             <BookOpen class="menu-icon" />
             <span>Docs</span>
           </button>
+          <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
+            <LogOut class="menu-icon" />
+            <span>Sign out</span>
+          </button>
         </div>
-      </header>
+      </aside>
 
       <div
         v-if="isAddSheetOpen && canOpenAddSheet && !isAddSheetPinned"
@@ -3581,7 +4075,7 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Users module</p>
+                    <p class="eyebrow">System module</p>
                     <CardTitle>{{ users.length }}</CardTitle>
                     <CardDescription>
                       Registered accounts available from the user management page.
@@ -3591,7 +4085,7 @@ onUnmounted(() => {
 
                 <Card>
                   <CardHeader>
-                    <p class="eyebrow">Users module</p>
+                    <p class="eyebrow">System module</p>
                     <CardTitle>{{ userGroups.length }}</CardTitle>
                     <CardDescription>
                       Reusable groups available from the groups page.
@@ -3727,6 +4221,204 @@ onUnmounted(() => {
                     <CardTitle>Ready</CardTitle>
                     <CardDescription>Project documentation is available from the docs route.</CardDescription>
                   </CardHeader>
+                </Card>
+              </div>
+            </section>
+          </section>
+
+          <section v-else-if="activePackageNavigationPage" class="workspace workspace--wide">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Navigation</p>
+                <h1>{{ activePackageNavigationPage.label }}</h1>
+                <p class="topbar-subtitle">Package tools and related user views.</p>
+              </div>
+            </header>
+
+            <section class="package-nav-grid" :aria-label="`${activePackageNavigationPage.label} navigation`">
+              <div
+                v-for="section in activePackageNavigationSections"
+                :key="`${activePackageNavigationPage.id}-${section.label}`"
+                class="package-nav-section"
+              >
+                <p class="package-nav-section-title">{{ section.label }}</p>
+                <div class="package-nav-section-items">
+                  <button
+                    v-for="item in section.items"
+                    :key="`${activePackageNavigationPage.id}-${item.path}`"
+                    class="package-nav-card"
+                    :class="{ active: item.active }"
+                    type="button"
+                    @click="pushPath(item.path)"
+                  >
+                    <component :is="item.icon || activePackageNavigationPage.icon" class="package-nav-card-icon" />
+                    <span>{{ item.label }}</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section v-else-if="isMePortalPage" class="workspace workspace--wide">
+            <header class="topbar">
+              <div>
+                <p class="eyebrow">Account</p>
+                <h1>User portal</h1>
+                <p class="topbar-subtitle">{{ currentUser.username }} · {{ currentUser.email }}</p>
+              </div>
+              <div class="topbar-actions">
+                <Button variant="outline" @click="pushPath('/me/sessions')">Sessions</Button>
+                <Button variant="outline" @click="pushPath('/users')">Users</Button>
+              </div>
+            </header>
+
+            <section class="me-portal" aria-label="User portal">
+              <Card>
+                <CardHeader>
+                  <p class="eyebrow">Signed in</p>
+                  <CardTitle>{{ currentUser.username }}</CardTitle>
+                  <CardDescription>
+                    {{ currentUser.email }}
+                    <template v-if="currentUser.person_id"> · {{ currentUser.person_id }}</template>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent class="me-portal-profile-grid">
+                  <div>
+                    <span>User ID</span>
+                    <strong>{{ currentUser.id }}</strong>
+                  </div>
+                  <div>
+                    <span>Created</span>
+                    <strong>{{ formatDate(currentUser.created_at) }}</strong>
+                  </div>
+                  <div>
+                    <span>Sessions</span>
+                    <strong>{{ currentUserSessions.length }}</strong>
+                  </div>
+                  <div>
+                    <span>Groups</span>
+                    <strong>{{ currentUserGroups.length }}</strong>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div class="me-context-grid">
+                <Card
+                  v-for="context in mePortalContextCards"
+                  :key="context.id"
+                  class="me-context-card"
+                >
+                  <CardHeader>
+                    <p class="eyebrow">{{ context.label }}</p>
+                    <CardTitle class="me-context-title">{{ context.key }}</CardTitle>
+                    <CardDescription>{{ context.value }}</CardDescription>
+                  </CardHeader>
+                  <CardFooter>
+                    <Button variant="outline" @click="pushPath(context.path)">Open</Button>
+                  </CardFooter>
+                </Card>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <p class="eyebrow">Endpoints</p>
+                  <CardTitle>/me</CardTitle>
+                  <CardDescription>Authenticated user endpoints and current record counts.</CardDescription>
+                </CardHeader>
+                <CardContent class="me-endpoint-grid">
+                  <div
+                    v-for="endpoint in mePortalEndpointCards"
+                    :key="endpoint.path"
+                    class="me-endpoint-row"
+                  >
+                    <span>{{ endpoint.method }}</span>
+                    <strong>{{ endpoint.path }}</strong>
+                    <small>{{ endpoint.label }}</small>
+                    <em>{{ endpoint.count }}</em>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div class="me-portal-grid">
+                <Card
+                  v-for="collection in mePortalCollections"
+                  :key="collection.id"
+                  class="me-related-card"
+                >
+                  <CardHeader>
+                    <p class="eyebrow">{{ collection.label }}</p>
+                    <CardTitle>{{ collection.records.length }}</CardTitle>
+                  </CardHeader>
+                  <CardContent class="me-related-list">
+                    <button
+                      v-for="record in collection.records.slice(0, 6)"
+                      :key="record.id"
+                      class="me-related-row"
+                      type="button"
+                      @click="pushPath(`${collection.path}/${record.id}`)"
+                    >
+                      <span>{{ portalRecordTitle(record) }}</span>
+                      <small>{{ portalRecordMeta(record) }}</small>
+                    </button>
+                    <span v-if="collection.records.length === 0" class="me-empty-row">
+                      {{ collection.empty }}
+                    </span>
+                  </CardContent>
+                  <CardFooter>
+                    <Button variant="outline" @click="pushPath(collection.path)">Open all</Button>
+                  </CardFooter>
+                </Card>
+              </div>
+
+              <div class="me-portal-grid me-portal-grid--two">
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Preferences</p>
+                    <CardTitle>{{ currentUserPreferences ? 'Loaded' : 'Empty' }}</CardTitle>
+                  </CardHeader>
+                  <CardContent class="me-field-list">
+                    <div
+                      v-for="[key, value] in Object.entries(currentUserPreferences || {})"
+                      :key="key"
+                      class="me-field-row"
+                    >
+                      <span>{{ formatFieldName(key) }}</span>
+                      <strong>{{ value || 'Not set' }}</strong>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <p class="eyebrow">Sessions</p>
+                    <CardTitle>{{ currentUserSessions.length }}</CardTitle>
+                  </CardHeader>
+                  <CardContent class="me-related-list">
+                    <div
+                      v-for="session in currentUserSessions.slice(0, 5)"
+                      :key="session.id"
+                      class="me-session-row"
+                    >
+                      <div>
+                        <span>{{ session.id }}</span>
+                        <small>{{ session.expires_at ? `Expires ${formatDate(session.expires_at)}` : 'Active session' }}</small>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        :disabled="isLoading"
+                        @click="deleteCurrentUserSession(session.id)"
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                    <span v-if="currentUserSessions.length === 0" class="me-empty-row">
+                      No sessions.
+                    </span>
+                  </CardContent>
+                  <CardFooter>
+                    <Button variant="outline" @click="pushPath('/me/sessions')">Open sessions</Button>
+                  </CardFooter>
                 </Card>
               </div>
             </section>
@@ -3910,8 +4602,8 @@ onUnmounted(() => {
                         >
                           <Pencil class="detail-pane-action-icon" />
                         </button>
-                        <button class="detail-pane-close" type="button" aria-label="Close detail" @click="closeAssetModelDetail">
-                          ×
+                        <button class="detail-pane-close" type="button" aria-label="Close detail" title="Close detail" @click="closeAssetModelDetail">
+                          <PanelRightClose class="detail-pane-close-icon" />
                         </button>
                       </div>
                   </div>
@@ -4284,8 +4976,8 @@ onUnmounted(() => {
                       >
                         <Pencil class="detail-pane-action-icon" />
                       </button>
-                      <button class="detail-pane-close" type="button" aria-label="Close asset detail" @click="closeAssetDetail">
-                        ×
+                      <button class="detail-pane-close" type="button" aria-label="Close asset detail" title="Close asset detail" @click="closeAssetDetail">
+                        <PanelRightClose class="detail-pane-close-icon" />
                       </button>
                     </div>
                   </div>
@@ -4587,6 +5279,11 @@ onUnmounted(() => {
                     <Label>
                       Name
                       <Input v-model="projectForm.name" autocomplete="off" maxlength="160" required />
+                    </Label>
+
+                    <Label>
+                      Key
+                      <Input v-model="projectForm.key" autocomplete="off" maxlength="32" />
                     </Label>
 
                     <Label>
@@ -5042,6 +5739,11 @@ onUnmounted(() => {
                       <Input v-model="schoolForm.name" autocomplete="off" maxlength="120" required />
                     </Label>
 
+                    <Label>
+                      Key
+                      <Input v-model="schoolForm.key" autocomplete="off" maxlength="32" />
+                    </Label>
+
                     <Button :disabled="isLoading" type="submit">Add school</Button>
                   </form>
                 </CardContent>
@@ -5074,6 +5776,11 @@ onUnmounted(() => {
                     <Label>
                       Name
                       <Input v-model="schoolYearForm.name" autocomplete="off" maxlength="120" required />
+                    </Label>
+
+                    <Label>
+                      Key
+                      <Input v-model="schoolYearForm.key" autocomplete="off" maxlength="32" />
                     </Label>
 
                     <Label>
@@ -5148,6 +5855,11 @@ onUnmounted(() => {
                     <Label>
                       Name
                       <Input v-model="schoolCalendarForm.name" autocomplete="off" maxlength="120" required />
+                    </Label>
+
+                    <Label>
+                      Key
+                      <Input v-model="schoolCalendarForm.key" autocomplete="off" maxlength="32" />
                     </Label>
 
                     <Button :disabled="isLoading || schools.length === 0 || schoolYears.length === 0" type="submit">
@@ -5400,6 +6112,11 @@ onUnmounted(() => {
                       <Input v-model="tenantForm.name" autocomplete="off" maxlength="120" required />
                     </Label>
 
+                    <Label>
+                      Key
+                      <Input v-model="tenantForm.key" autocomplete="off" maxlength="32" />
+                    </Label>
+
                     <Button :disabled="isLoading" type="submit">Add tenant</Button>
                   </form>
                 </CardContent>
@@ -5471,31 +6188,115 @@ onUnmounted(() => {
             v-else-if="isUsersPage"
             v-bind="usersView"
             :focused-record="focusedObject(users, '/users')"
+            :is-detail-editing="isUserDetailEditing"
+            :is-creating="isUserDetailCreating"
+            :icon-only-add="true"
             :is-resizing="isDraggingObjectSplit"
             :split-style="objectDetailSplitStyle"
+            @add="startCreatingUser"
             @open-record="(record) => openObjectDetail('/users', record)"
             @close-detail="closeObjectDetail('/users')"
             @resize-start="startObjectSplitDrag"
           >
-            <template #before>
-              <Card>
-                <CardHeader>
-                  <p class="eyebrow">Signed in</p>
-                  <CardTitle>{{ currentUser.username }}</CardTitle>
-                  <CardDescription>
-                    {{ currentUser.email }}
-                    <template v-if="currentUser.person_id"> · {{ currentUser.person_id }}</template>
-                  </CardDescription>
-                </CardHeader>
-                <CardFooter>
-                  <Button variant="outline" @click="pushPath('/groups')">
-                    Manage groups
+            <template #header-actions>
+              <Button
+                :disabled="isLoading"
+                variant="outline"
+                size="icon"
+                aria-label="Refresh users"
+                title="Refresh users"
+                @click="loadUsers"
+              >
+                <RefreshCw class="topbar-action-icon" />
+              </Button>
+            </template>
+            <template #detail-actions="{ record }">
+              <button
+                v-if="!isUserDetailEditing"
+                class="detail-pane-action"
+                type="button"
+                aria-label="Edit user"
+                title="Edit"
+                :disabled="isLoading"
+                @click="startEditingUser(record)"
+              >
+                <Pencil class="detail-pane-action-icon" />
+              </button>
+            </template>
+            <template #detail-edit="{ record }">
+              <form class="object-editor-form object-editor-form--inline" @submit.prevent="updateUser">
+                <Label>
+                  Username
+                  <Input v-model="userEditForm.username" autocomplete="off" maxlength="50" required />
+                </Label>
+
+                <Label>
+                  Email
+                  <Input v-model="userEditForm.email" autocomplete="off" maxlength="255" required type="email" />
+                </Label>
+
+                <Label>
+                  Person ID
+                  <Input v-model="userEditForm.personId" autocomplete="off" maxlength="26" />
+                </Label>
+
+                <Label>
+                  Password
+                  <Input v-model="userEditForm.password" autocomplete="new-password" maxlength="128" type="password" />
+                </Label>
+
+                <div class="detail-edit-actions">
+                  <Button type="button" variant="outline" :disabled="isLoading" @click="cancelEditingUser">
+                    Cancel
                   </Button>
-                  <Button :disabled="isLoading" variant="outline" @click="loadUsers">
-                    Refresh users
+                  <Button
+                    type="submit"
+                    :disabled="isLoading || !userEditForm.username.trim() || !userEditForm.email.trim()"
+                  >
+                    Save user
                   </Button>
-                </CardFooter>
-              </Card>
+                </div>
+              </form>
+            </template>
+            <template #detail-create>
+              <form class="object-editor-form object-editor-form--inline" @submit.prevent="createUser">
+                <Label>
+                  Username
+                  <Input v-model="userEditForm.username" autocomplete="off" maxlength="50" required />
+                </Label>
+
+                <Label>
+                  Email
+                  <Input v-model="userEditForm.email" autocomplete="off" maxlength="255" required type="email" />
+                </Label>
+
+                <Label>
+                  Person ID
+                  <Input v-model="userEditForm.personId" autocomplete="off" maxlength="26" />
+                </Label>
+
+                <Label>
+                  Password
+                  <Input v-model="userEditForm.password" autocomplete="new-password" maxlength="128" required type="password" />
+                </Label>
+
+                <div class="detail-edit-actions">
+                  <Button type="button" variant="outline" :disabled="isLoading" @click="cancelEditingUser">
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    :disabled="
+                      isLoading ||
+                      !userEditForm.username.trim() ||
+                      !userEditForm.email.trim() ||
+                      userEditForm.password.length < 8
+                    "
+                  >
+                    Create user
+                  </Button>
+                </div>
+              </form>
             </template>
           </ObjectCollectionView>
 
