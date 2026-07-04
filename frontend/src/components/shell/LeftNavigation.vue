@@ -1,8 +1,9 @@
 <script setup>
+import { ref, watch } from 'vue'
 import { ChevronRight, PanelLeftClose, PanelLeftOpen } from '@lucide/vue'
 import { Input } from '@/components/ui/input'
 
-defineProps({
+const props = defineProps({
   appVersion: {
     type: String,
     required: true,
@@ -52,6 +53,56 @@ defineEmits([
   'toggle-sidebar',
   'update:menuFilter',
 ])
+
+const openCategoryByGroup = ref({})
+
+function sectionId(group, section) {
+  const sectionSlug = section.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+  return `${group.id}-${sectionSlug}-nav-section`
+}
+
+function isSectionOpen(group, section) {
+  return openCategoryByGroup.value[group.id] === section.label
+}
+
+function defaultSectionLabel(group) {
+  return group.sections?.find((section) => section.items.some((item) => item.active))?.label || group.sections?.[0]?.label || ''
+}
+
+function ensureOpenCategoryForGroup() {
+  const group = props.groupedMenu.find((candidate) => candidate.id === props.openMenuGroupId)
+
+  if (!group?.sections?.length) {
+    return
+  }
+
+  const currentLabel = openCategoryByGroup.value[group.id]
+
+  if (
+    Object.prototype.hasOwnProperty.call(openCategoryByGroup.value, group.id) &&
+    group.sections.some((section) => section.label === currentLabel)
+  ) {
+    return
+  }
+
+  openCategoryByGroup.value = {
+    ...openCategoryByGroup.value,
+    [group.id]: defaultSectionLabel(group),
+  }
+}
+
+function toggleMenuCategory(group, section) {
+  openCategoryByGroup.value = {
+    ...openCategoryByGroup.value,
+    [group.id]: isSectionOpen(group, section) ? '' : section.label,
+  }
+}
+
+watch(
+  () => [props.openMenuGroupId, props.groupedMenu, props.menuFilter],
+  ensureOpenCategoryForGroup,
+  { deep: true, immediate: true },
+)
 </script>
 
 <template>
@@ -91,7 +142,7 @@ defineEmits([
               :class="{ active: group.active }"
               type="button"
               :aria-label="menuAriaLabel(group.label)"
-              :aria-haspopup="!group.path && group.items.length > 0 ? 'menu' : undefined"
+              :aria-controls="!group.path && group.items.length > 0 ? `${group.id}-nav-panel` : undefined"
               :aria-expanded="!group.path && group.items.length > 0 ? openMenuGroupId === group.id : undefined"
               @click="$emit('run-top-level-group', group)"
             >
@@ -108,7 +159,7 @@ defineEmits([
               class="menu-submenu-toggle"
               type="button"
               :aria-label="`${group.label} menu`"
-              aria-haspopup="menu"
+              :aria-controls="`${group.id}-nav-panel`"
               :aria-expanded="openMenuGroupId === group.id"
               @click.stop.prevent="$emit('toggle-menu-group', group)"
             >
@@ -116,29 +167,48 @@ defineEmits([
             </button>
 
             <div
-              v-if="group.items.length > 0"
-              class="menu-popout menu-popout--columns"
-              role="menu"
+              v-if="group.items.length > 0 && openMenuGroupId === group.id"
+              :id="`${group.id}-nav-panel`"
+              class="menu-accordion"
+              role="group"
               :aria-label="`${group.label} submenu`"
             >
               <div
                 v-for="section in group.sections"
                 :key="`${group.id}-${section.label}`"
-                class="menu-popout-column"
+                class="menu-accordion-section"
               >
-                <p class="menu-popout-header">{{ section.label }}</p>
                 <button
-                  v-for="item in section.items"
-                  :key="`${group.id}-${section.label}-${item.path}`"
-                  class="menu-item menu-item--submenu"
-                  :class="{ active: item.active }"
+                  class="menu-accordion-trigger"
+                  :class="{ active: section.items.some((item) => item.active) }"
                   type="button"
-                  :aria-label="menuAriaLabel(item.label)"
-                  @click.stop.prevent="$emit('run-grouped-menu-item', item)"
+                  :aria-controls="sectionId(group, section)"
+                  :aria-expanded="isSectionOpen(group, section)"
+                  @click.stop.prevent="toggleMenuCategory(group, section)"
                 >
-                  <component :is="item.icon" class="menu-icon" />
-                  <span>{{ item.label }}</span>
+                  <span>{{ section.label }}</span>
+                  <ChevronRight class="menu-caret-icon" aria-hidden="true" />
                 </button>
+                <div
+                  v-if="isSectionOpen(group, section)"
+                  :id="sectionId(group, section)"
+                  class="menu-accordion-items"
+                  role="group"
+                  :aria-label="`${group.label} ${section.label}`"
+                >
+                  <button
+                    v-for="item in section.items"
+                    :key="`${group.id}-${section.label}-${item.path}`"
+                    class="menu-item menu-item--submenu"
+                    :class="{ active: item.active }"
+                    type="button"
+                    :aria-label="menuAriaLabel(item.label)"
+                    @click.stop.prevent="$emit('run-grouped-menu-item', item)"
+                  >
+                    <component :is="item.icon" class="menu-icon" />
+                    <span>{{ item.label }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

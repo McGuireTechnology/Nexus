@@ -28,6 +28,10 @@ defineProps({
     type: Boolean,
     required: true,
   },
+  projects: {
+    type: Array,
+    default: () => [],
+  },
   selectedAssetEditModelIsCountable: {
     type: Function,
     required: true,
@@ -64,6 +68,16 @@ defineEmits(['cancel', 'save', 'update:open'])
         <Label>
           Name
           <Input v-model="assetEditForm.name" autocomplete="off" maxlength="120" required />
+        </Label>
+
+        <Label>
+          Project
+          <select v-model="assetEditForm.projectId" class="select-control">
+            <option value="">No project</option>
+            <option v-for="project in projects" :key="project.id" :value="project.id">
+              {{ project.name }}
+            </option>
+          </select>
         </Label>
 
         <Label v-if="!selectedAssetEditModelIsCountable()">

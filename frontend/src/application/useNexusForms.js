@@ -18,6 +18,7 @@ export function useNexusForms() {
   
   const assetForm = reactive({
     modelId: '',
+    projectId: '',
     name: '',
     serialNumber: '',
     quantity: 1,
@@ -26,6 +27,7 @@ export function useNexusForms() {
   const assetEditForm = reactive({
     id: '',
     modelId: '',
+    projectId: '',
     name: '',
     serialNumber: '',
     quantity: 1,

@@ -53,6 +53,7 @@ class AssetModelPublic(BaseModel):
 
 class AssetCreate(BaseModel):
     model_id: str = Field(min_length=26, max_length=26)
+    project_id: str | None = Field(default=None, min_length=26, max_length=26)
     name: str = Field(min_length=1, max_length=120)
     serial_number: str | None = Field(default=None, max_length=120)
     quantity: int = Field(default=1, ge=1)
@@ -60,6 +61,7 @@ class AssetCreate(BaseModel):
 
 class AssetUpdate(BaseModel):
     model_id: str | None = Field(default=None, min_length=26, max_length=26)
+    project_id: str | None = Field(default=None, min_length=26, max_length=26)
     name: str | None = Field(default=None, min_length=1, max_length=120)
     serial_number: str | None = Field(default=None, max_length=120)
     quantity: int | None = Field(default=None, ge=1)
@@ -69,6 +71,7 @@ class AssetPublic(BaseModel):
     id: str
     tenant_id: str
     model_id: str
+    project_id: str | None = None
     name: str
     serial_number: str | None = None
     quantity: int

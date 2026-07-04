@@ -30,4 +30,5 @@ Schema: `public`
 
 - One tenant has many projects.
 - One project can be referenced by many issues through `issues.project_id`.
+- One project can group many assets through `assets.project_id`.
 - One project can scope many groups through `user_groups.project_id`.

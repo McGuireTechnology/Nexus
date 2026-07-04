@@ -22,6 +22,7 @@ const {
   isAssetEditSheetOpen,
   isEditSheetOpen,
   isLoading,
+  projects,
   selectedAssetEditModelIsCountable,
   updateAsset,
   updateAssetModel,
@@ -46,6 +47,7 @@ const {
     :asset-models="assetModels"
     :is-loading="isLoading"
     :open="isAssetEditSheetOpen"
+    :projects="projects"
     :selected-asset-edit-model-is-countable="selectedAssetEditModelIsCountable"
     @cancel="closeAssetEditSheet"
     @save="updateAsset"

@@ -129,7 +129,7 @@ The initial Alembic migration creates the `users` and `revoked_tokens` tables. P
 
 Assets is a Nexus module. Asset models are authenticated API resources with an ULID `id`, `name`, and `tracking_type`. Tracking type is either `serialized` or `countable`.
 
-Assets are authenticated API resources with an ULID `id`, required `model_id`, `name`, nullable `serial_number`, `quantity`, lifecycle `status`, and lifecycle timestamps. Serialized assets require a serial number and always use quantity `1`. Countable assets do not use serial numbers and can store quantities greater than one.
+Assets are authenticated API resources with an ULID `id`, required `tenant_id`, required `model_id`, optional `project_id`, `name`, nullable `serial_number`, `quantity`, lifecycle `status`, and lifecycle timestamps. Serialized assets require a serial number and always use quantity `1`. Countable assets do not use serial numbers and can store quantities greater than one.
 
 Asset assignments are authenticated API resources with an ULID `id`, `asset_id`, either `person_id` or `location_id`, `start_date`, and nullable `end_date`.
 
@@ -142,7 +142,7 @@ Default asset routes:
 - `GET /asset-models` returns asset model objects for authenticated requests.
 - `POST /asset-models` creates an asset model with `name` and `tracking_type`.
 - `GET /assets` returns asset objects for authenticated requests.
-- `POST /assets` creates an asset with `model_id`, `name`, and either `serial_number` or `quantity` depending on the model tracking type.
+- `POST /assets` creates an asset with `model_id`, optional `project_id`, `name`, and either `serial_number` or `quantity` depending on the model tracking type.
 - `GET /assets/{asset_id}` returns an asset.
 - `PATCH /assets/{asset_id}` updates an asset.
 - `DELETE /assets/{asset_id}` deletes an asset.
@@ -166,7 +166,7 @@ Default asset routes:
 
 ## Projects
 
-Projects is a Nexus module. Projects are authenticated API resources with an ULID `id`, `name`, optional `description`, nullable `archived_at`, and tenant ownership. Projects are the core organizing object for issue work, and issues can be associated to a project through `project_id`.
+Projects is a Nexus module. Projects are authenticated API resources with an ULID `id`, `name`, optional `description`, nullable `archived_at`, and tenant ownership. Projects are the core organizing object for issue work and asset grouping. Issues and assets can be associated to a project through `project_id`.
 
 The shared tenant seeds shared `Technology Service` and `Maintenance Service` projects. Existing non-repair issues are associated to Technology Service during migration, while repair issues are associated to Maintenance Service.
 

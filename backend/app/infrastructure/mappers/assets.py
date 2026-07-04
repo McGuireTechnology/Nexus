@@ -49,6 +49,7 @@ def asset_from_row(row: Mapping[str, Any]) -> AssetPublic:
         id=str(row["id"]),
         tenant_id=str(row["tenant_id"]),
         model_id=str(row["model_id"]),
+        project_id=str(row["project_id"]) if row["project_id"] else None,
         name=row["name"],
         serial_number=row["serial_number"],
         quantity=row["quantity"],

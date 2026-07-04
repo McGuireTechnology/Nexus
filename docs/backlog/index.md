@@ -2,9 +2,57 @@
 
 This page contains planned work, follow-up issues, and feature requests for the Nexus project.
 
-For security-specific work, see the [Security Backlog](security).
-
 ## Working backlog
+
+### User security, tenant security, projects, and assets
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: keep Nexus focused first on secure user access, secure tenant boundaries, project organization, and tenant/project-owned asset operations.
+
+Scope:
+
+- Treat user security and tenant security as the highest-priority platform work.
+- Keep Projects and Assets as the next operational priorities.
+- Ensure projects are tenant-owned through `projects.tenant_id`.
+- Ensure assets are tenant-owned through `assets.tenant_id` and can optionally belong to a project through `assets.project_id`.
+- Validate project-scoped asset writes so a tenant asset cannot silently point at a project outside the tenant or shared root scope.
+
+### SIS ingestion, MOSIS extracts, and grade-card marts
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: make Nexus an operational data platform for daily SIS ingestion, MOSIS file generation, exception reporting, and DESE-style education analytics.
+
+Scope:
+
+- Ingest Infinite Campus and other SIS extracts into auditable staging tables before mapping records into Nexus canonical education objects.
+- Add school-year-versioned MOSIS layout metadata, extract builders, validation results, and export run history.
+- Create datamarts for SIS source quality, MOSIS extract readiness, post-submission corrections, and district/school grade-card style indicators.
+- Track implementation details in [MOSIS operational data platform](./mosis-operational-data-platform.md).
+
+### Directory and productivity suite integrations
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: integrate workforce identity and collaboration context from Google Workspace, Microsoft Active Directory, and Microsoft 365 into Nexus for operational workflows.
+
+Scope:
+
+- Add connectors and ingestion pipelines for Google Workspace directory data.
+- Add connectors and ingestion pipelines for Microsoft Active Directory user, group, and organizational unit data.
+- Add connectors and ingestion pipelines for Microsoft 365 identity and collaboration metadata needed for Nexus use cases.
+- Track source-system sync runs, deltas, mapping rules, and reconciliation errors for each connector.
+- Keep imported records tenant-scoped, auditable, and replayable without mutating canonical records until validations pass.
 
 ### Frontend endpoint workflow completion
 
@@ -127,6 +175,51 @@ Scope:
 - Cover current/default tenant, project, and school preferences.
 - Cover admin-only writes and group membership boundaries.
 
+### Dependency version pinning
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Outcome: improve dependency stability and supply-chain reviewability.
+
+Scope:
+
+- Replace floating dependency versions in `frontend/package.json` with explicit version pins.
+- Confirm lockfiles capture the intended resolved versions.
+- Keep dependency updates intentional and reviewable through release validation.
+
+### Browser security headers
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Outcome: harden browser behavior for deployed frontend and docs surfaces.
+
+Scope:
+
+- Add or enforce headers such as `Strict-Transport-Security`, `Content-Security-Policy`, and `X-Frame-Options`.
+- Document local, staging, and production header expectations.
+- Verify headers through deployment or release validation checks.
+
+### Dependency vulnerability audits
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Low-brightgreen)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Outcome: keep backend and frontend dependency risk visible.
+
+Scope:
+
+- Run vulnerability audits for Python and frontend packages.
+- Track actionable findings in this backlog or the issue tracker.
+- Add repeatable audit commands to release validation when they are stable enough for CI.
+
 ### Documentation taxonomy refresh
 
 ![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
@@ -141,6 +234,36 @@ Scope:
 - Use System, Projects, Education, Assets, Census, Configurations, and Locations language consistently.
 - Remove stale Census Edu, Users-only, Service-module, Directory, Access, Workspace, and API Suite language where it no longer matches the product.
 - Keep schema and package boundary docs synchronized with route ownership.
+
+### Frontend module taxonomy cleanup
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: make in-app labels match the current package taxonomy.
+
+Scope:
+
+- Replace stale `Service module` and `Census Edu module` labels with Projects and Education language.
+- Move issue catalog support pages out of the legacy Service grouping and into the Projects package navigation.
+- Normalize `/me` package labels so schools and calendars consistently appear under Education.
+
+### Frontend route and collection registry
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: reduce manual route, menu, record-store, and collection-view drift as objects are added.
+
+Scope:
+
+- Introduce a shared object registry for package, path, record key, label, lifecycle, and supported actions.
+- Generate package navigation, protected-route checks, add-sheet routing, and collection-view selection from the registry where practical.
+- Keep specialized asset and issue workflows extensible without hiding domain-specific behavior.
 
 ### Seed and demo data refresh
 
@@ -171,6 +294,36 @@ Scope:
 - Complete default context preference workflows.
 - Add active session visibility.
 - Finish account settings flows exposed through the user portal.
+
+### Dashboard operational summary
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: make the signed-in dashboard useful for daily triage instead of only navigation.
+
+Scope:
+
+- Show tenant-aware counts for open issues, active assets, current enrollments, current employments, and recent configuration changes.
+- Surface stale or high-priority records that need action.
+- Link each dashboard signal to the filtered object view that explains it.
+
+### API contract examples and fixtures
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-Medium-orange)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+Outcome: make route behavior easier to verify and consume from frontend and future clients.
+
+Scope:
+
+- Add minimal request and response examples for core object routes and related-resource endpoints.
+- Keep fixtures aligned with seeded demo data and tenant scope behavior.
+- Use examples as inputs for API contract or smoke tests where the release validation script can exercise them.
 
 ### Workspace cleanup and generated file hygiene
 
@@ -229,6 +382,33 @@ Scope:
 - Link release validation expectations from developer docs.
 
 ## Completed backlog
+
+### Default secrets hardening
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Outcome: replaced insecure default handling for `POSTGRES_PASSWORD` and `JWT_SECRET_KEY` with explicit secret configuration practices.
+
+### Production secret handling
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Outcome: production deployments no longer depend on repo-managed defaults and are documented around external secret storage.
+
+### Token storage security
+
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+![Urgency](https://img.shields.io/badge/Urgency-Medium-yellow)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--06--23-4b5563)
+
+Outcome: authentication token storage was moved to a more secure session approach so frontend state can respond cleanly to token expiry and revocation.
 
 ### Backend API refinement
 

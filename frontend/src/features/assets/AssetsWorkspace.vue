@@ -25,6 +25,8 @@ defineProps({
   isLoading: { type: Boolean, default: false },
   openAddSheet: { type: Function, required: true },
   openAssetDetail: { type: Function, required: true },
+  projectName: { type: Function, required: true },
+  projects: { type: Array, default: () => [] },
   selectedAssetModelIsCountable: { type: Boolean, default: false },
   startAssetSplitDrag: { type: Function, required: true },
   startEditingAsset: { type: Function, required: true },
@@ -63,6 +65,16 @@ defineProps({
             <Label>
               Name
               <Input v-model="assetForm.name" autocomplete="off" maxlength="120" required />
+            </Label>
+
+            <Label>
+              Project
+              <select v-model="assetForm.projectId" class="select-control">
+                <option value="">No project</option>
+                <option v-for="project in projects" :key="project.id" :value="project.id">
+                  {{ project.name }}
+                </option>
+              </select>
             </Label>
 
             <Label v-if="!selectedAssetModelIsCountable">
@@ -128,6 +140,9 @@ defineProps({
                   </button>
                 </div>
                 <CardDescription class="asset-record-card__meta">{{ assetModelName(asset.model_id) }}</CardDescription>
+                <CardDescription v-if="asset.project_id" class="asset-record-card__meta">
+                  {{ projectName(asset.project_id) }}
+                </CardDescription>
               </CardHeader>
 
               <CardContent class="asset-record-card__body">
@@ -196,6 +211,10 @@ defineProps({
               <div>
                 <dt>Model</dt>
                 <dd>{{ assetModelName(focusedAsset.model_id) }}</dd>
+              </div>
+              <div>
+                <dt>Project</dt>
+                <dd>{{ focusedAsset.project_id ? projectName(focusedAsset.project_id) : '-' }}</dd>
               </div>
               <div v-if="assetModelById(focusedAsset.model_id)?.tracking_type !== 'countable'">
                 <dt>Serial number</dt>

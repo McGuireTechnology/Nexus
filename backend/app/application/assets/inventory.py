@@ -16,7 +16,7 @@ from backend.app.infrastructure.mappers import asset_from_row
 
 
 ASSET_SELECT_COLUMNS = """
-id, tenant_id, model_id, name, serial_number, quantity, status, archived_at,
+id, tenant_id, model_id, project_id, name, serial_number, quantity, status, archived_at,
 retired_at, disposed_at, lost_at, stolen_at, created_at
 """
 
@@ -32,7 +32,7 @@ def _read_asset_for_write(session, *, asset_id: str, tenant_id: str):
     row = fetch_one(
         session,
         """
-        SELECT id, tenant_id, model_id, name, serial_number, quantity
+        SELECT id, tenant_id, model_id, project_id, name, serial_number, quantity
         FROM assets
         WHERE id = %s
         """,
@@ -88,6 +88,32 @@ def _validate_asset_values(
     return normalized_serial_number, normalized_quantity
 
 
+def _validate_asset_project(
+    session,
+    *,
+    tenant_id: str,
+    project_id: str | None,
+) -> str | None:
+    if not project_id:
+        return None
+
+    project = fetch_one(
+        session,
+        """
+        SELECT tenant_id
+        FROM projects
+        WHERE id = %s AND tenant_id = ANY(%s)
+        """,
+        (project_id, [tenant_id, ROOT_TENANT_ID]),
+    )
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Project does not exist for this tenant scope.",
+        )
+    return project_id
+
+
 def list_assets(
     *,
     tenant_filter: str | None,
@@ -127,20 +153,28 @@ def create_asset(
             serial_number=asset.serial_number,
             quantity=asset.quantity,
         )
+        project_id = _validate_asset_project(
+            session,
+            tenant_id=current_user.current_tenant_id,
+            project_id=asset.project_id,
+        )
 
         created_asset_row = None
         try:
             created_asset_row = fetch_one(
                 session,
                 f"""
-                INSERT INTO assets (id, tenant_id, model_id, name, serial_number, quantity)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                INSERT INTO assets (
+                    id, tenant_id, model_id, project_id, name, serial_number, quantity
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 RETURNING {ASSET_SELECT_COLUMNS}
                 """,
                 (
                     generate_ulid(),
                     current_user.current_tenant_id,
                     asset.model_id,
+                    project_id,
                     asset.name.strip(),
                     serial_number,
                     quantity,
@@ -205,6 +239,11 @@ def update_asset(
         model_id = asset.model_id or existing_asset["model_id"]
         name = asset.name.strip() if asset.name is not None else existing_asset["name"]
         provided_fields = getattr(asset, "model_fields_set", getattr(asset, "__fields_set__", set()))
+        project_id = (
+            asset.project_id
+            if "project_id" in provided_fields
+            else existing_asset["project_id"]
+        )
         serial_number = (
             asset.serial_number
             if "serial_number" in provided_fields
@@ -219,6 +258,11 @@ def update_asset(
             serial_number=serial_number,
             quantity=quantity,
         )
+        project_id = _validate_asset_project(
+            session,
+            tenant_id=tenant_id,
+            project_id=project_id,
+        )
 
         updated_asset_row = None
         try:
@@ -227,6 +271,7 @@ def update_asset(
                 f"""
                 UPDATE assets
                 SET model_id = %s,
+                    project_id = %s,
                     name = %s,
                     serial_number = %s,
                     quantity = %s,
@@ -236,6 +281,7 @@ def update_asset(
                 """,
                 (
                     model_id,
+                    project_id,
                     name,
                     serial_number,
                     quantity,

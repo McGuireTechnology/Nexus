@@ -9,27 +9,47 @@ const versionPath = path.resolve(__dirname, '../../VERSION')
 const appVersion = fs.existsSync(versionPath)
   ? fs.readFileSync(versionPath, 'utf8').trim()
   : process.env.APP_VERSION || '0.0.0'
+const docsRepoUrl = (process.env.DOCS_REPO_URL || '').replace(/\/$/, '')
+const docsRepoBranch = process.env.DOCS_REPO_BRANCH || 'main'
+const hasDocsRepo = docsRepoUrl.length > 0
 
 export default withMermaid(defineConfig({
   title: 'Nexus',
   description: 'Nexus by McGuire Technology: operations intelligence for assets, locations, and people.',
+  lastUpdated: true,
   mermaid: {},
   themeConfig: {
+    lastUpdatedText: 'Last updated',
+    editLink: hasDocsRepo
+      ? {
+          pattern: `${docsRepoUrl}/edit/${docsRepoBranch}/docs/:path`,
+          text: 'Edit this page on GitHub',
+        }
+      : undefined,
     footer: {
       message: 'Nexus by McGuire Technology',
       copyright: `Version ${appVersion}`,
     },
     nav: [
       { text: 'Product', link: '/' },
+      { text: 'Data Platform', link: '/dataplatform/' },
       { text: 'Getting Started', link: '/guide/getting-started' },
       { text: 'Modules', link: '/projects/backend' },
       { text: 'Dev', link: '/dev/' },
       { text: 'Changelog', link: '/changelog/' },
-      { text: 'Security', link: '/backlog/security' },
+      { text: 'Backlog', link: '/backlog/' },
       { text: appVersion, link: '/changelog/' },
       { text: 'Sign in to Nexus', link: 'http://app.localhost/signin' }
     ],
     sidebar: [
+      {
+        text: 'Data Platform',
+        items: [
+          { text: 'Overview', link: '/dataplatform/' },
+          { text: 'Platform Overview', link: '/dataplatform/platform/overview' },
+          { text: 'Stories', link: '/dataplatform/stories/' }
+        ]
+      },
       {
         text: 'Guide',
         items: [
@@ -69,6 +89,9 @@ export default withMermaid(defineConfig({
         text: 'Changelog',
         items: [
           { text: 'Overview', link: '/changelog/' },
+          { text: '26.7.3', link: '/changelog/26.7.3' },
+          { text: '26.7.2', link: '/changelog/26.7.2' },
+          { text: '26.7.1', link: '/changelog/26.7.1' },
           { text: '26.6.10', link: '/changelog/26.6.10' },
           { text: '26.6.9', link: '/changelog/26.6.9' },
           { text: '26.6.8', link: '/changelog/26.6.8' },
@@ -83,6 +106,6 @@ export default withMermaid(defineConfig({
         ]
       }
     ],
-    socialLinks: []
+    socialLinks: hasDocsRepo ? [{ icon: 'github', link: docsRepoUrl }] : []
   }
 }))

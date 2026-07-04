@@ -601,6 +601,7 @@ export function useNexusApp() {
           active: item.active,
           path: item.path,
           category: item.category,
+          groupId: page.id,
         })),
       })),
     ]
@@ -795,9 +796,11 @@ export function useNexusApp() {
       openDocs()
       return
     }
-  
+
     if (item.path) {
-      openMenuGroupId.value = ''
+      if (item.groupId) {
+        openMenuGroupId.value = item.groupId
+      }
       closeShellDrawers()
       pushPath(item.path)
     }
@@ -816,6 +819,7 @@ export function useNexusApp() {
         icon: group.icon,
         active: Boolean(group.homeActive),
         path: group.path,
+        groupId: group.id,
       })
       return
     }
@@ -884,6 +888,7 @@ export function useNexusApp() {
     isAssetEditSheetOpen.value = false
     assetEditForm.id = ''
     assetEditForm.modelId = ''
+    assetEditForm.projectId = ''
     assetEditForm.name = ''
     assetEditForm.serialNumber = ''
     assetEditForm.quantity = 1
@@ -1862,6 +1867,9 @@ export function useNexusApp() {
     if (!issueForm.projectId) {
       issueForm.projectId = selectedProjectFilter.value
     }
+    if (!assetForm.projectId) {
+      assetForm.projectId = selectedProjectFilter.value
+    }
   }
   
   async function loadSchoolFilterOptions() {
@@ -1967,6 +1975,7 @@ export function useNexusApp() {
     try {
       await api.me.setCurrentProject({ project_id: nextProjectFilter })
       issueForm.projectId = nextProjectFilter
+      assetForm.projectId = nextProjectFilter
       await loadIssues()
       await loadApiSuiteCollections()
     } catch (error) {
@@ -2603,6 +2612,7 @@ export function useNexusApp() {
     try {
       await api.assets.create({
         model_id: assetForm.modelId,
+        project_id: assetForm.projectId || null,
         name: assetForm.name,
         serial_number: selectedAssetModelIsCountable.value ? null : assetForm.serialNumber,
         quantity: selectedAssetModelIsCountable.value ? Number(assetForm.quantity) : 1,
@@ -2611,6 +2621,7 @@ export function useNexusApp() {
       assetForm.name = ''
       assetForm.serialNumber = ''
       assetForm.quantity = 1
+      assetForm.projectId = selectedProjectFilter.value
       await loadAssets()
     } catch (error) {
       setMessage(error.message)
@@ -2627,6 +2638,7 @@ export function useNexusApp() {
   
     assetEditForm.id = asset.id
     assetEditForm.modelId = asset.model_id
+    assetEditForm.projectId = asset.project_id || ''
     assetEditForm.name = asset.name
     assetEditForm.serialNumber = asset.serial_number || ''
     assetEditForm.quantity = asset.quantity
@@ -2642,6 +2654,7 @@ export function useNexusApp() {
     try {
       const updatedAsset = await api.assets.update(assetEditForm.id, {
         model_id: assetEditForm.modelId,
+        project_id: assetEditForm.projectId || null,
         name: assetEditForm.name,
         serial_number: selectedAssetEditModelIsCountable() ? null : assetEditForm.serialNumber,
         quantity: selectedAssetEditModelIsCountable() ? Number(assetEditForm.quantity) : 1,

@@ -547,6 +547,8 @@ const {
     :is-loading="isLoading"
     :open-add-sheet="openAddSheet"
     :open-asset-detail="openAssetDetail"
+    :project-name="projectName"
+    :projects="projects"
     :selected-asset-model-is-countable="selectedAssetModelIsCountable"
     :start-asset-split-drag="startAssetSplitDrag"
     :start-editing-asset="startEditingAsset"

@@ -48,11 +48,12 @@ These tables should move into the `assets` PostgreSQL schema.
 
 - Primary key: `id`
 - Required fields: `tenant_id`, `model_id`, `name`, `quantity`
-- Optional field: `serial_number`
+- Optional fields: `project_id`, `serial_number`
 - Check: `quantity > 0`
 - Foreign keys:
   - `tenant_id -> platform.tenants.id`
   - `model_id -> assets.asset_models.id`
+  - `project_id -> public.projects.id` (`ON DELETE SET NULL`)
 
 ## assets.asset_assignments
 
@@ -103,5 +104,6 @@ These tables should move into the `assets` PostgreSQL schema.
 ## Relationship Notes
 
 - Assets belong to models, and models belong to manufacturer + type.
+- Assets are owned by a tenant and can optionally be grouped by a project.
 - Assignments and circulations are separate: assignment stores ownership period; circulation stores event timeline.
 - Repairs are linked across schemas to parent service issues using `assets.asset_repairs.issue_id`.

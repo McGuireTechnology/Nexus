@@ -47,7 +47,7 @@ System is a Nexus module. The frontend includes sign up and sign in flows at `/s
 
 Assets is a Nexus module. The frontend includes authenticated asset model listing and creation flows at `/asset-models`. Asset models start with `id`, `name`, and `tracking_type`.
 
-The frontend also includes authenticated asset listing and creation flows at `/assets`. Assets start with `id`, `model_id`, `name`, nullable `serial_number`, and `quantity`. Serialized models collect serial numbers; countable models collect quantities.
+The frontend also includes authenticated asset listing and creation flows at `/assets`. Assets start with `id`, `tenant_id`, optional `project_id`, `model_id`, `name`, nullable `serial_number`, and `quantity`. Serialized models collect serial numbers; countable models collect quantities.
 
 The frontend includes authenticated asset assignment flows at `/asset-assignments`. Assignments connect an asset to either a person or location with a start date and optional end date.
 

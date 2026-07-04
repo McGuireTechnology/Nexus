@@ -26,7 +26,7 @@ features:
   - title: Education-Ready Data Model
     details: Support schools, calendars, and enrollments with structures built for real institutions.
   - title: Secure By Design
-    details: OAuth2 bearer auth, Argon2id passwords, ULID identifiers, and security backlog governance.
+    details: OAuth2 bearer auth, Argon2id passwords, ULID identifiers, and backlog-driven hardening.
   - title: API + UI Included
     details: FastAPI backend and Vue frontend shipped together for rapid deployment and iteration.
 ---
@@ -54,4 +54,4 @@ It replaces fragmented spreadsheets and disconnected systems with a modular plat
 - API and data model: [Backend Module Overview](/projects/backend)
 - Developer docs hub: [Dev Overview](/dev/)
 - Setup and run locally: [Getting Started](/guide/getting-started)
-- Security priorities: [Security Backlog](/backlog/security)
+- Security and platform priorities: [Backlog](/backlog/)
