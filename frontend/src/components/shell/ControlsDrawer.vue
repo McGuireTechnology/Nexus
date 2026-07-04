@@ -1,5 +1,5 @@
 <script setup>
-import { BookOpen, LogOut } from '@lucide/vue'
+import { BookOpen, LogOut, Moon, Sun } from '@lucide/vue'
 import ContextMenuGroup from '@/components/shell/ContextMenuGroup.vue'
 
 defineProps({
@@ -19,9 +19,17 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  isDarkMode: {
+    type: Boolean,
+    default: false,
+  },
+  themeToggleLabel: {
+    type: String,
+    required: true,
+  },
 })
 
-defineEmits(['open-docs', 'sign-out'])
+defineEmits(['open-docs', 'sign-out', 'toggle-theme'])
 </script>
 
 <template>
@@ -40,6 +48,11 @@ defineEmits(['open-docs', 'sign-out'])
     <div class="controls-drawer-section">
       <p class="menu-popout-header">User</p>
       <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
+      <button class="menu-item menu-item--submenu" type="button" @click="$emit('toggle-theme')">
+        <Sun v-if="isDarkMode" class="menu-icon" />
+        <Moon v-else class="menu-icon" />
+        <span>{{ themeToggleLabel }}</span>
+      </button>
       <button class="menu-item menu-item--submenu" type="button" @click="$emit('open-docs')">
         <BookOpen class="menu-icon" />
         <span>Docs</span>

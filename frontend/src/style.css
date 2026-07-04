@@ -8,6 +8,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   color: var(--foreground);
   background: var(--background);
   font-family:
@@ -968,6 +969,13 @@ select {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.top-menu-icon-action {
+  justify-content: center;
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
 }
 
 .top-menu-context-action {
@@ -2383,6 +2391,7 @@ h2 {
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

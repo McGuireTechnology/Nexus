@@ -24,7 +24,7 @@ defineProps({
   },
 })
 
-defineEmits(["update:authMode", "signIn", "signUp"])
+defineEmits(["update:authMode", "sign-in", "sign-up"])
 </script>
 
 <template>
@@ -37,7 +37,7 @@ defineEmits(["update:authMode", "signIn", "signUp"])
         </TabsList>
 
         <TabsContent value="signin">
-          <form class="flex flex-col gap-4" @submit.prevent="$emit('signIn')">
+          <form class="flex flex-col gap-4" @submit.prevent="$emit('sign-in')">
             <Label>
               Username or email
               <Input v-model="signInForm.identifier" autocomplete="username" required />
@@ -59,7 +59,7 @@ defineEmits(["update:authMode", "signIn", "signUp"])
         </TabsContent>
 
         <TabsContent value="signup">
-          <form class="flex flex-col gap-4" @submit.prevent="$emit('signUp')">
+          <form class="flex flex-col gap-4" @submit.prevent="$emit('sign-up')">
             <Label>
               Username
               <Input v-model="signUpForm.username" autocomplete="username" minlength="3" required />

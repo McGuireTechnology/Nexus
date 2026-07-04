@@ -1,5 +1,5 @@
 <script setup>
-import { BookOpen, LogOut, PanelLeftOpen, Search, UserRound } from '@lucide/vue'
+import { BookOpen, LogOut, Moon, PanelLeftOpen, Search, Sun, UserRound } from '@lucide/vue'
 import ContextMenuGroup from '@/components/shell/ContextMenuGroup.vue'
 import { Input } from '@/components/ui/input'
 
@@ -28,9 +28,17 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  isDarkMode: {
+    type: Boolean,
+    default: false,
+  },
+  themeToggleLabel: {
+    type: String,
+    required: true,
+  },
 })
 
-defineEmits(['toggle-nav', 'toggle-controls', 'open-docs', 'sign-out'])
+defineEmits(['toggle-nav', 'toggle-controls', 'open-docs', 'sign-out', 'toggle-theme'])
 </script>
 
 <template>
@@ -91,6 +99,17 @@ defineEmits(['toggle-nav', 'toggle-controls', 'open-docs', 'sign-out'])
           <ContextMenuGroup :group="group" />
         </div>
       </div>
+
+      <button
+        class="menu-item top-menu-action top-menu-icon-action"
+        type="button"
+        :aria-label="themeToggleLabel"
+        :title="themeToggleLabel"
+        @click="$emit('toggle-theme')"
+      >
+        <Sun v-if="isDarkMode" class="menu-icon" />
+        <Moon v-else class="menu-icon" />
+      </button>
 
       <div class="menu-item-group top-menu-group">
         <button class="menu-item top-menu-action top-menu-user-action" type="button" :title="currentUser.email">
