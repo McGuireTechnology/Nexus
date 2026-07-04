@@ -26,9 +26,9 @@ The backend follows a hexagonal layout:
 
 Route handlers should stay thin and delegate business rules to `application` modules. Domain-specific API modules should live under `backend/app/api/` and be included by the HTTP composition router. Database access helpers and SQL row mapping should stay behind `infrastructure` so future persistence changes do not leak into the HTTP layer.
 
-System, authentication, tenant, user, project, asset, person, identity, location, service, and education endpoints are split into focused `backend/app/api/` modules. `backend/app/api/router.py` is now a composition router that includes those domain-specific route adapters.
+System, project, education, asset, census, configuration, and location endpoints are split into focused `backend/app/api/` modules. `backend/app/api/router.py` is now a composition router that includes those domain-specific route adapters.
 
-Project workflows live in `backend/app/application/projects.py`. Asset workflows such as manufacturers, asset types, asset models, assets, assignments, and circulations now live in `backend/app/application/assets/`. Service issue workflows live in `backend/app/application/service.py`, with asset repairs implemented as a repair subtype that keeps asset-specific fields in the asset area. HTTP routes pass simple boundary inputs such as the current user and selected tenant filter into those use cases instead of resolving tenant scope, enforcing asset rules, and writing SQL inline.
+Project workflows live in `backend/app/application/projects.py`. Asset workflows such as manufacturers, asset types, asset models, assets, assignments, and circulations now live in `backend/app/application/assets/`. Issue workflows live in `backend/app/application/service.py`, with asset repairs implemented as a project issue subtype that keeps asset-specific fields in the asset area. HTTP routes pass simple boundary inputs such as the current user and selected tenant filter into those use cases instead of resolving tenant scope, enforcing asset rules, and writing SQL inline.
 
 Asset API routes live under `backend/app/api/assets/`, including manufacturers, asset types, asset models, inventory, assignments, circulations, and repair subtype compatibility. Configuration item API routes live under `backend/app/api/configurations/`. Project, issue, and project-scoped `/me` API routes live under `backend/app/api/projects/`.
 
@@ -36,9 +36,9 @@ Person and identity workflows now live in `backend/app/application/census.py` wi
 
 Education workflows now live in `backend/app/application/schools/` with matching entity-focused route adapters under `backend/app/api/education/`.
 
-Tenant workflows now live in `backend/app/application/tenants.py` with matching route adapters and tenant-scoped `/me` routes under `backend/app/api/tenants/`.
+Tenant workflows now live in `backend/app/application/tenants.py` with matching route adapters and tenant-scoped `/me` routes under `backend/app/api/system/`.
 
-User, group, membership, auth, session, preference, and user-scoped `/me` workflows now live in `backend/app/application/users.py` and related auth/tenant application services with matching route adapters under `backend/app/api/users/`.
+User, group, membership, auth, session, preference, and user-scoped `/me` workflows are System module concerns. Their application services live in `backend/app/application/users.py` and related auth/tenant application services with matching route adapters under `backend/app/api/system/`.
 
 Auth concerns now live in `backend/app/application/auth/` and tenancy helpers now live in `backend/app/application/tenancy/`. SQL row mappers are split by domain under `backend/app/infrastructure/mappers/`.
 
@@ -74,9 +74,9 @@ You can also run migrations through npm:
 npm run backend:migrate
 ```
 
-## Authentication
+## System
 
-The backend uses OAuth2 password bearer tokens. Users can sign in with either their username or email address plus a password. User IDs and token IDs are ULIDs, and passwords are hashed with Argon2id before they are stored. Users are global accounts; tenant access comes from group memberships, with current and default tenant selection stored in `user_sessions` and `user_preferences`.
+System is a Nexus module. The backend uses OAuth2 password bearer tokens. Users can sign in with either their username or email address plus a password. User IDs and token IDs are ULIDs, and passwords are hashed with Argon2id before they are stored. Users are global accounts; tenant access comes from group memberships, with current and default tenant selection stored in `user_sessions` and `user_preferences`.
 
 Default API routes:
 
@@ -166,7 +166,7 @@ Default asset routes:
 
 ## Projects
 
-Projects is a Nexus module. Projects are authenticated API resources with an ULID `id`, `name`, optional `description`, nullable `archived_at`, and tenant ownership. Projects are the core organizing object for service work, and issues can be associated to a project through `project_id`.
+Projects is a Nexus module. Projects are authenticated API resources with an ULID `id`, `name`, optional `description`, nullable `archived_at`, and tenant ownership. Projects are the core organizing object for issue work, and issues can be associated to a project through `project_id`.
 
 The shared tenant seeds shared `Technology Service` and `Maintenance Service` projects. Existing non-repair issues are associated to Technology Service during migration, while repair issues are associated to Maintenance Service.
 
@@ -183,13 +183,17 @@ Default project routes:
 - `GET /projects/{project_id}/issues` returns issues associated to a project.
 - `POST /projects/{project_id}/issues` creates an issue associated to a project.
 
-## Service
+## Projects Issues
 
-Service is a Nexus module. Issues are authenticated API resources with an ULID `id`, optional `project_id`, `issue_type`, `title`, optional `description`, `priority`, `status`, `opened_at`, and nullable `closed_at`. Supported issue subtypes are service requests, known problems, incidents, post-incident analysis, changes, and repairs. Asset repairs are repair subtype resources with an ULID `id`, parent `issue_id`, `asset_id`, optional `location_id`, and inherited issue title, description, priority, status, reported/opened time, and resolved/closed time.
+Project issues are part of the Projects module. Issues are authenticated API resources with an ULID `id`, optional `project_id`, `issue_type`, `title`, optional `description`, `priority`, `status`, `opened_at`, and nullable `closed_at`. Supported issue subtypes are service requests, known problems, incidents, post-incident analysis, changes, and repairs. Asset repairs are repair subtype resources with an ULID `id`, parent `issue_id`, `asset_id`, optional `location_id`, and inherited issue title, description, priority, status, reported/opened time, and resolved/closed time.
+
+## Configurations
+
+Configurations is a Nexus module.
 
 Configuration items are authenticated API resources with an ULID `id`, tenant ownership, `name`, optional `ci_type`, optional `description`, and nullable `archived_at`. Relationships link two configuration items within the same tenant using a `relationship_type`.
 
-Default service routes:
+Default project issue routes:
 
 - `GET /issues` returns issue objects across issue types.
 - `POST /issues` creates an issue based on `issue_type`.
@@ -221,6 +225,9 @@ Default service routes:
 - `GET /issue-fields`, `POST /issue-fields`, `GET /issue-fields/{issue_field_id}`, `PATCH /issue-fields/{issue_field_id}`, and `DELETE /issue-fields/{issue_field_id}` manage issue fields.
 - `GET /issue-screens`, `POST /issue-screens`, `GET /issue-screens/{issue_screen_id}`, `PATCH /issue-screens/{issue_screen_id}`, and `DELETE /issue-screens/{issue_screen_id}` manage issue screens.
 - `GET /issue-screen-fields`, `POST /issue-screen-fields`, `GET /issue-screen-fields/{issue_screen_field_id}`, `PATCH /issue-screen-fields/{issue_screen_field_id}`, and `DELETE /issue-screen-fields/{issue_screen_field_id}` manage issue screen fields.
+
+Default configuration routes:
+
 - `GET /configuration-items` returns configuration item objects for authenticated requests.
 - `POST /configuration-items` creates a configuration item.
 - `GET /configuration-items/{ci_id}` returns a configuration item.

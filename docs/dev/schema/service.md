@@ -1,12 +1,12 @@
-# Service Schema
+# Project Issues Schema
 
-Service is centered on parent issues with typed subcategories and optional project association.
+Project issue records provide a shared lifecycle model with typed subcategories and optional project association.
 
 ## Tables
 
 ## issues
 
-Parent service object.
+Parent issue object.
 
 - Primary key: `id`
 - Required fields: `tenant_id`, `issue_type`, `title`, `status`, `priority`, `opened_at`
@@ -43,7 +43,7 @@ Checks:
 - non-empty title
 - `closed_at` is null or `closed_at >= opened_at`
 
-## asset_repairs (service subtype bridge)
+## asset_repairs (issue subtype bridge)
 
 Repair subtype details live in Assets but link one-to-one to parent issue.
 
@@ -53,5 +53,5 @@ Repair subtype details live in Assets but link one-to-one to parent issue.
 
 ## Relationship Notes
 
-- Issues provide a single shared lifecycle model across service subtypes.
+- Issues provide a single shared lifecycle model across issue subtypes.
 - Repair subtype records keep asset-specific fields while inheriting issue lifecycle state.

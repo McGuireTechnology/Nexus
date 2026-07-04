@@ -1,6 +1,6 @@
 # Census Schema
 
-Census manages person, identity, and education records used across modules.
+Census manages person and identity records used across modules.
 
 ## Namespace
 
@@ -9,6 +9,11 @@ These tables should move into the `census` PostgreSQL schema.
 - `census.persons`
 - `census.identities`
 - `census.contacts`
+
+## Education Records
+
+Education is a separate Nexus product module. Its records currently share the `census` PostgreSQL namespace because they reference people directly.
+
 - `census.schools`
 - `census.school_years`
 - `census.school_calendars`

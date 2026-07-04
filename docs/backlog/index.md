@@ -46,6 +46,24 @@ Repo review follow-up. After the API and shell restructuring, the next work shou
 - Decide the Apple client path: either define the Apple app as an active client with a short roadmap or keep it explicitly minimal so it does not drift as an unexplained project artifact.
 - Expand seed/demo data: provide useful tenants, projects, schools, calendars, people, assets, issues, and relationships so the UI can be reviewed without manual data entry.
 
+### July workflow polish and operational readiness
+
+![Status](https://img.shields.io/badge/Status-Planned-lightgrey)
+![Urgency](https://img.shields.io/badge/Urgency-High-orange)
+![Impact](https://img.shields.io/badge/Impact-High-red)
+![Created](https://img.shields.io/badge/Created-2026--07--04-4b5563)
+
+July platform polish. Build on the package navigation, componentized shell, and release validation work by turning broad coverage into dependable operator workflows.
+
+- Finish package landing pages for System, Projects, Education, Assets, Census, Configurations, and Locations with counts, recent activity, and direct create actions.
+- Wire global and workspace search to real filtered results, including tenant, project, school, and calendar context.
+- Add inspector/edit sheets for the remaining object workspaces so create, update, archive, restore, and related-record flows feel consistent across modules.
+- Complete `/me` portal workflows for default context preferences, active session visibility, and user-facing account settings.
+- Add frontend regression coverage around navigation, context controls, asset model/detail splits, auth expiry behavior, and package landing pages.
+- Expand release validation to run docs builds, backend import checks, migration graph checks, and frontend builds in one command before version tags.
+- Refresh seed data for realistic July demo paths across projects, issues, assets, people, schools, tenants, groups, locations, and configuration items.
+- Review accessibility and keyboard flow for popover menus, drawers, object cards, detail panes, and sheet controls.
+
 ### Backend API refinement
 
 ![Status](https://img.shields.io/badge/Status-Completed-brightgreen)

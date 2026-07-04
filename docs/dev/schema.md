@@ -17,15 +17,17 @@ Nexus is moving away from a single-schema PostgreSQL layout.
 
 ## `platform`
 
-Shared platform and security-boundary objects.
+System objects for accounts, tenancy, sessions, preferences, token revocation, and group authorization.
 
 - `platform.users`
+- `platform.user_preferences`
+- `platform.user_sessions`
 - `platform.revoked_tokens`
 - `platform.user_groups`
 - `platform.user_group_memberships`
 - `platform.tenants`
 
-This schema is the first extraction from `public` because it contains the tenancy boundary, authentication records, and access-control relationships used by every other module.
+This schema is the first extraction from `public` because it contains the tenancy boundary, authentication records, and authorization relationships used by every other module.
 
 ## `public`
 
@@ -33,10 +35,15 @@ For now, the remaining module tables can continue to live in `public` until each
 
 ## `census`
 
-Identity and education records.
+Person and identity records used across modules.
 
 - `census.persons`
 - `census.identities`
+
+## `education`
+
+Education records. These tables currently live in the `census` namespace while the product module is named Education.
+
 - `census.schools`
 - `census.school_years`
 - `census.school_calendars`
@@ -67,18 +74,21 @@ Initial examples:
 
 - `public.issues`
 - `public.projects`
+- `public.configuration_items`
+- `public.configuration_item_relationships`
 
 ## Schema Pages
 
 Use these focused pages for module-level schema reference:
 
-- [Users](/dev/schema/users) (`platform`)
-- [Tenants](/dev/schema/tenants) (`platform`)
-- [Census](/dev/schema/census) (`census`)
-- [Locations](/dev/schema/locations) (`locations`)
+- [System Users](/dev/schema/users) (`platform`)
+- [System Tenants](/dev/schema/tenants) (`platform`)
+- [Projects](/dev/schema/work)
+- [Education Records](/dev/schema/census#education-records) (`census`)
 - [Assets](/dev/schema/assets) (`assets`)
-- [Work](/dev/schema/work)
-- [Service](/dev/schema/service)
+- [Census](/dev/schema/census) (`census`)
+- [Configurations](/dev/schema/configurations)
+- [Locations](/dev/schema/locations) (`locations`)
 
 This page remains the schema hub and design reference. The lower snapshot section still reflects the current single-schema database state and has not yet been rewritten into namespace-qualified tables.
 

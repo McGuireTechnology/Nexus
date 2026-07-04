@@ -1,8 +1,6 @@
-# Census Edu Schema
+# Education Schema
 
-Census Edu is no longer modeled as a separate PostgreSQL schema.
-
-Education records are now part of the `census` namespace and documented on [Census](/dev/schema/census).
+Education records are currently stored in the `census` namespace and documented on [Census](/dev/schema/census).
 
 Merged tables:
 

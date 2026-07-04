@@ -17,10 +17,13 @@ Nexus is a modular operations platform by McGuire Technology.
 
 ## Modules
 
+- System
+- Projects
+- Education
 - Assets
 - Census
-- Census Edu
-- Users
+- Configurations
+- Locations
 
 ## Local Secrets Setup
 

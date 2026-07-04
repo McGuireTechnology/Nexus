@@ -33,17 +33,17 @@ By default, the app is routed at `http://app.localhost`.
 
 The docs top navigation links to `http://app.localhost/signin`. Successful sign in and sign up flows land on `/dashboard`.
 
-## Shell and Object Workspaces
+## Application Shell
 
 Authenticated pages use a responsive application shell. Users can switch between left-sidebar and top-bar navigation from the user menu. Tenant selection, user actions, and docs access live in menu controls instead of the primary object navigation.
 
-Master views use card grids by default. Selecting a master object opens a read-only detail pane in the workspace. Related records in a detail pane use shortcut icons to navigate to that object type's master view with the linked object focused. Edit workflows are reserved for inspector-style UI.
+Master views use card grids by default. Selecting a master object opens a read-only detail pane. Related records in a detail pane use shortcut icons to navigate to that object type's master view with the linked object focused. Edit workflows are reserved for inspector-style UI.
 
-## User Management
+## System
 
-The frontend includes sign up and sign in flows at `/signin`, a signed-in dashboard at `/dashboard`, and authenticated user listing flows at `/users`. The app stores the bearer token in browser local storage and sends it to the API when loading `/users`.
+System is a Nexus module. The frontend includes sign up and sign in flows at `/signin`, a signed-in dashboard at `/dashboard`, authenticated user listing flows at `/users`, group flows at `/groups`, tenant context controls, session management, and preference workflows. User records are platform accounts rather than a users-only product module.
 
-## Asset Management
+## Assets
 
 Assets is a Nexus module. The frontend includes authenticated asset model listing and creation flows at `/asset-models`. Asset models start with `id`, `name`, and `tracking_type`.
 
@@ -53,15 +53,19 @@ The frontend includes authenticated asset assignment flows at `/asset-assignment
 
 The frontend includes authenticated asset circulation flows at `/asset-circulations`. Circulations record events such as issuing an asset to a person, returning it, moving or receiving it into a location, and physical location confirmations.
 
-## Service Management
+## Projects
 
 Projects is a Nexus module. The frontend includes authenticated project listing and creation flows at `/projects`. Technology Service and Maintenance Service appear as shared service projects seeded by the backend.
 
-Service is a Nexus module. The frontend includes authenticated parent issue flows at `/issues`, service request flows at `/service-requests`, known problem flows at `/known-problems`, incident flows at `/incidents`, change flows at `/changes`, post-incident analysis flows at `/post-incident-analysis`, and asset repair subtype flows at `/asset-repairs`.
+The frontend includes authenticated parent issue flows at `/issues`, service request flows at `/service-requests`, known problem flows at `/known-problems`, incident flows at `/incidents`, change flows at `/changes`, post-incident analysis flows at `/post-incident-analysis`, and asset repair subtype flows at `/asset-repairs`.
 
-Parent issue pages share the same master/detail workspace and add-sheet flow. Issues collect project, title, subtype, status, priority, opened date, closed date, and description. Repairs track repair title, description, status, priority, location, reported date, and resolved date while also appearing in the parent Issues workspace.
+Parent issue pages share the same master/detail layout and add-sheet flow. Issues collect project, title, subtype, status, priority, opened date, closed date, and description. Repairs track repair title, description, status, priority, location, reported date, and resolved date while also appearing in the parent Issues view.
 
-## Location Management
+## Configurations
+
+Configurations is a Nexus module. The frontend includes authenticated configuration item flows at `/configuration-items` and relationship workflows for connecting configuration items.
+
+## Locations
 
 Locations is a Nexus module. The frontend includes authenticated location type listing and creation flows at `/location-types`. Location types start with `id` and `name`.
 
@@ -73,18 +77,14 @@ Census is a Nexus module. The frontend includes authenticated person listing and
 
 The frontend includes authenticated identity listing and creation flows at `/identities`. Identities start with `id`, `person_id`, `last_name`, `first_name`, and `middle_name`.
 
-## Census Edu
+## Education
 
-Census Edu is a Nexus module. The frontend includes authenticated school listing and creation flows at `/schools`. Schools start with `id` and `name`.
+Education is a Nexus module. The frontend includes authenticated school listing and creation flows at `/schools`. Schools start with `id` and `name`.
 
 The frontend includes authenticated school year listing and creation flows at `/school-years`. School years start with `id`, `name`, `start`, and `end`.
 
 The frontend includes authenticated school calendar listing and creation flows at `/school-calendars`. School calendars start with `id`, `school_id`, `calendar_id`, and `name`.
 
 The frontend includes authenticated school enrollment listing and creation flows at `/school-enrollments`. School enrollments start with `id`, `person_id`, and `calendar_id`.
-
-## Users
-
-Users is a Nexus module. User records can reference a Census person through `person_id`.
 
 Set `VITE_API_BASE_URL` for non-default API hosts. If it is not set, the app uses `http://api.localhost`.

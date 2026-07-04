@@ -1,6 +1,6 @@
-# Tenants Schema
+# System Tenants Schema
 
-Tenants define the hard security boundary for nearly all Nexus objects.
+System tenants define the hard security boundary for nearly all Nexus objects.
 
 ## Namespace
 
@@ -22,7 +22,7 @@ Tenant root object.
   - `tenant_admin_group_id -> platform.user_groups.id`
   - `tenant_users_group_id -> platform.user_groups.id`
 
-The tenant object stays in `platform` because it is a system-level security boundary rather than a business-domain record.
+The tenant object stays in `platform` because it is a System security boundary rather than a business-domain record.
 
 ## Relationship Scope
 

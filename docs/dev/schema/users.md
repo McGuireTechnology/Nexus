@@ -1,6 +1,6 @@
-# Users Schema
+# System Users Schema
 
-Users and access-control objects anchor authentication plus authorization.
+System user and group objects anchor authentication plus authorization.
 
 ## Namespace
 
@@ -87,4 +87,4 @@ Membership join table for users and groups.
 - A tenant can define many groups.
 - Membership rows connect users to groups within tenant scope.
 - Revoked tokens are deleted automatically when a user is deleted.
-- This namespace is intentionally platform-level: it owns auth and access control without embedding business-domain identity linkage directly on the user row.
+- This namespace is intentionally System-level: it owns auth and authorization without embedding business-domain identity linkage directly on the user row.

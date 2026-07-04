@@ -5,16 +5,17 @@ Developer reference pages for Nexus internals, schema, and module boundaries.
 ## Database Schema
 
 Nexus is moving from a single `public` schema toward multiple PostgreSQL schemas.
-The first extracted namespace is `platform`, which now models users, tenants, auth tokens, and group-based access control.
+The first extracted namespace is `platform`, which backs the System module with users, tenants, auth tokens, sessions, preferences, and group-based authorization.
 
 - Full schema snapshot: [Database Schema Snapshot](/dev/schema)
-- Users schema: [Users](/dev/schema/users)
-- Tenant and access boundary schema: [Tenants](/dev/schema/tenants)
+- System account schema: [System Users](/dev/schema/users)
+- System tenancy schema: [System Tenants](/dev/schema/tenants)
+- Projects schema: [Projects](/dev/schema/work)
+- Education records: [Education Records](/dev/schema/census#education-records)
+- Assets schema: [Assets](/dev/schema/assets)
 - Census schema: [Census](/dev/schema/census)
-- Location schema: [Locations](/dev/schema/locations)
-- Asset schema: [Assets](/dev/schema/assets)
-- Work management schema: [Work](/dev/schema/work)
-- Service schema: [Service](/dev/schema/service)
+- Configurations schema: [Configurations](/dev/schema/configurations)
+- Locations schema: [Locations](/dev/schema/locations)
 
 ## Notes
 

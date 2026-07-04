@@ -9,21 +9,16 @@ import {
   IdCard,
   Layers,
   LayoutDashboard,
-  LogOut,
   MapPin,
   Tags,
   ArrowRightLeft,
   Building2,
   CalendarDays,
   CalendarRange,
-  ChevronRight,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRightClose,
   Pencil,
-  Plus,
   RefreshCw,
-  Search,
   Trash2,
   UserPlus,
   UserRound,
@@ -31,7 +26,15 @@ import {
   Wrench,
 } from '@lucide/vue'
 import AuthPanel from '@/components/AuthPanel.vue'
+import ControlsDrawer from '@/components/shell/ControlsDrawer.vue'
+import AssetModelsWorkspace from '@/features/assets/AssetModelsWorkspace.vue'
+import AssetsWorkspace from '@/features/assets/AssetsWorkspace.vue'
+import DashboardView from '@/features/dashboard/DashboardView.vue'
+import LeftNavigation from '@/components/shell/LeftNavigation.vue'
+import MePortalView from '@/features/me/MePortalView.vue'
 import ObjectCollectionView from '@/components/ObjectCollectionView.vue'
+import PackageNavigationPage from '@/features/navigation/PackageNavigationPage.vue'
+import TopMenu from '@/components/shell/TopMenu.vue'
 import { useSplitPanel } from '@/application/useSplitPanel'
 import { createApiSuite } from '@/infrastructure/apiSuite'
 import { APP_VERSION, DOCS_URL, IS_LOCAL_DEV, createHttpClient } from '@/infrastructure/http'
@@ -3443,6 +3446,111 @@ const tenantsView = computed(() => objectCollectionViews.value.tenantsView)
 const usersView = computed(() => objectCollectionViews.value.usersView)
 const userGroupsView = computed(() => objectCollectionViews.value.userGroupsView)
 
+const dashboardStats = computed(() => ({
+  cards: [
+    {
+      eyebrow: 'Assets module',
+      title: assets.value.length,
+      description: 'Tracked assets with names and serial numbers.',
+    },
+    {
+      eyebrow: 'Assets module',
+      title: assetModels.value.length,
+      description: 'Asset models available for tracked assets.',
+    },
+    {
+      eyebrow: 'System module',
+      title: users.value.length,
+      description: 'Registered accounts available from the user management page.',
+    },
+    {
+      eyebrow: 'System module',
+      title: userGroups.value.length,
+      description: 'Reusable groups available from the groups page.',
+    },
+    {
+      eyebrow: 'Platform',
+      title: tenants.value.length,
+      description: 'Tenant boundaries available to this user session.',
+    },
+    {
+      eyebrow: 'Assets module',
+      title: assetAssignments.value.length,
+      description: 'Asset ownership assignments with date ranges.',
+    },
+    {
+      eyebrow: 'Assets module',
+      title: assetCirculations.value.length,
+      description: 'Circulation records tracked across assets.',
+    },
+    {
+      eyebrow: 'Projects module',
+      title: projects.value.length,
+      description: 'Projects organizing issue work.',
+    },
+    {
+      eyebrow: 'Service module',
+      title: issues.value.length,
+      description: 'Issues tracked across service workflows.',
+    },
+    {
+      eyebrow: 'Service module',
+      title: assetRepairs.value.length,
+      description: 'Repair requests tied to tracked assets.',
+    },
+    {
+      eyebrow: 'Locations module',
+      title: locations.value.length,
+      description: 'Locations organized by parent and type.',
+    },
+    {
+      eyebrow: 'Locations module',
+      title: locationTypes.value.length,
+      description: 'Reusable location type records.',
+    },
+    {
+      eyebrow: 'Census module',
+      title: persons.value.length,
+      description: 'People records with current identity pointers.',
+    },
+    {
+      eyebrow: 'Census module',
+      title: identities.value.length,
+      description: 'Name records connected to people.',
+    },
+    {
+      eyebrow: 'Education module',
+      title: schools.value.length,
+      description: 'Schools available for education-specific census records.',
+    },
+    {
+      eyebrow: 'Education module',
+      title: schoolYears.value.length,
+      description: 'School years with start and end dates.',
+    },
+    {
+      eyebrow: 'Education module',
+      title: schoolCalendars.value.length,
+      description: 'School calendars connected to schools and years.',
+    },
+    {
+      eyebrow: 'Education module',
+      title: schoolEnrollments.value.length,
+      description: 'Person enrollments in school calendars.',
+    },
+    {
+      eyebrow: 'Platform',
+      title: 'Connected',
+      description: 'Authentication and records are served by the backend API.',
+    },
+    {
+      eyebrow: 'Platform',
+      title: 'Ready',
+      description: 'Project documentation is available from the docs route.',
+    },
+  ],
+}))
+
 watch([currentPath, assetModels, assets], () => {
   syncObjectFocusFromPath()
 })
@@ -3510,319 +3618,47 @@ onUnmounted(() => {
         @click="closeShellDrawers"
       ></button>
 
-      <header v-if="isAuthenticated" class="top-menu" aria-label="Application controls">
-        <button
-          v-if="isMobileViewport"
-          class="menu-item top-menu-action top-menu-edge-action"
-          type="button"
-          aria-label="Open navigation"
-          :aria-expanded="isNavDrawerOpen"
-          @click="toggleNavDrawer"
-        >
-          <PanelLeftOpen class="menu-icon" />
-        </button>
-
-        <div class="top-menu-brand">
-          <span class="menu-logo">N</span>
-          <div>
-            <strong>Nexus</strong>
-            <span>by McGuire Technology</span>
-          </div>
-        </div>
-
-        <div v-if="!isMobileViewport" class="top-menu-search">
-          <Search class="toolbar-search-icon" aria-hidden="true" />
-          <Input
-            class="toolbar-search-input toolbar-search-input--dark"
-            type="search"
-            placeholder="Search Nexus"
-            aria-label="Search Nexus"
-          />
-        </div>
-
-        <div v-if="!isMobileViewport" class="top-menu-actions">
-          <div
-            v-for="group in topBarContextMenus"
-            :key="group.id"
-            class="menu-item-group top-menu-group"
-          >
-            <button
-              class="menu-item top-menu-action top-menu-context-action"
-              :class="[`top-menu-context-action--${group.tone}`, { 'top-menu-context-action--empty': !group.isSelected }]"
-              type="button"
-              :disabled="isLoading"
-              :title="`${group.shortLabel}: ${group.currentLabel}`"
-            >
-              <component :is="group.icon" class="menu-icon" />
-              <span class="top-menu-context-copy">
-                <span>{{ group.shortLabel }}</span>
-                <strong>{{ group.currentDisplay }}</strong>
-              </span>
-            </button>
-            <div class="menu-popout top-menu-popout top-menu-popout--right menu-popout--context" role="menu" :aria-label="`${group.label} filter menu`">
-              <div class="menu-popout-header-group">
-                <p class="menu-popout-header">{{ group.label }}</p>
-                <p class="menu-popout-caption">{{ group.currentLabel }}</p>
-              </div>
-              <div
-                class="context-menu-group"
-                :class="[`context-menu-group--${group.tone}`, { 'context-menu-group--selected': group.isSelected }]"
-              >
-                <div class="context-menu-group-header">
-                  <span class="context-menu-dot" aria-hidden="true"></span>
-                  <div>
-                    <strong>{{ group.label }}</strong>
-                    <span>{{ group.currentLabel }}</span>
-                  </div>
-                </div>
-                <div v-for="section in group.sections" :key="section.id" class="context-menu-section">
-                  <div class="context-menu-section-header">
-                    <span>{{ section.label }}</span>
-                    <small>{{ section.selectedValue ? section.selectedLabel : 'Not selected' }}</small>
-                  </div>
-                  <div class="context-menu-options">
-                    <button
-                      v-for="option in section.options"
-                      :key="option.value"
-                      class="context-menu-option"
-                      :class="{ active: option.value === section.selectedValue }"
-                      type="button"
-                      @click="section.onSelect(option.value)"
-                    >
-                      {{ option.label }}
-                    </button>
-                    <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="menu-item-group top-menu-group">
-            <button class="menu-item top-menu-action top-menu-user-action" type="button" :title="currentUser.email">
-              <UserRound class="menu-icon" />
-              <span>{{ currentUser.username }}</span>
-            </button>
-            <div class="menu-popout top-menu-popout top-menu-popout--right" role="menu" aria-label="User menu">
-              <div class="menu-popout-header-group">
-                <p class="menu-popout-header">User</p>
-                <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
-              </div>
-              <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
-                <LogOut class="menu-icon" />
-                <span>Sign out</span>
-              </button>
-            </div>
-          </div>
-
-          <button
-            class="menu-item top-menu-action top-menu-docs-action"
-            type="button"
-            aria-label="Open docs"
-            title="Docs"
-            @click="openDocs"
-          >
-            <BookOpen class="menu-icon" />
-            <span>Docs</span>
-          </button>
-        </div>
-
-        <button
-          v-else
-          class="menu-item top-menu-action top-menu-edge-action"
-          type="button"
-          aria-label="Open context and user controls"
-          :aria-expanded="isControlsDrawerOpen"
-          @click="toggleControlsDrawer"
-        >
-          <UserRound class="menu-icon" />
-        </button>
-      </header>
-
-      <aside
+      <TopMenu
         v-if="isAuthenticated"
-        class="left-menu"
-        :class="{
-          'left-menu--collapsed': isSidebarCollapsed && !isMobileViewport,
-          'left-menu--drawer-open': isNavDrawerOpen,
-        }"
-        aria-label="Primary navigation"
-      >
-        <div v-show="!isSidebarCollapsed || isMobileViewport" class="menu-search">
-          <Input
-            v-model="menuFilter"
-            class="menu-search-input"
-            type="search"
-            placeholder="Filter navigation"
-            aria-label="Filter navigation"
-          />
-        </div>
+        :current-user="currentUser"
+        :is-controls-drawer-open="isControlsDrawerOpen"
+        :is-loading="isLoading"
+        :is-mobile-viewport="isMobileViewport"
+        :is-nav-drawer-open="isNavDrawerOpen"
+        :top-bar-context-menus="topBarContextMenus"
+        @open-docs="openDocs"
+        @sign-out="signOut"
+        @toggle-controls="toggleControlsDrawer"
+        @toggle-nav="toggleNavDrawer"
+      />
 
-        <nav
-          class="menu-nav"
-          :class="{ 'menu-nav--grouped': showDesktopGroupedMenu }"
-        >
-          <div class="menu-nav-scroll">
-            <template v-if="showDesktopGroupedMenu">
-              <div
-                v-for="group in groupedMenu"
-                :key="group.id"
-                class="menu-item-group"
-                :class="{
-                  'menu-item-group--open': openMenuGroupId === group.id,
-                  'menu-item-group--split': Boolean(group.path),
-                }"
-              >
-                <button
-                  class="menu-item menu-item--top-level"
-                  :class="{ active: group.active }"
-                  type="button"
-                  :aria-label="menuAriaLabel(group.label)"
-                  :aria-haspopup="!group.path && group.items.length > 0 ? 'menu' : undefined"
-                  :aria-expanded="!group.path && group.items.length > 0 ? openMenuGroupId === group.id : undefined"
-                  @click="runTopLevelGroup(group)"
-                >
-                  <component :is="group.icon" class="menu-icon" />
-                  <span>{{ group.label }}</span>
-                  <ChevronRight
-                    v-if="!group.path && group.items.filter((item) => item.type === 'item').length > 1"
-                    class="menu-caret-icon"
-                    aria-hidden="true"
-                  />
-                </button>
-                <button
-                  v-if="group.path && group.items.length > 0"
-                  class="menu-submenu-toggle"
-                  type="button"
-                  :aria-label="`${group.label} menu`"
-                  aria-haspopup="menu"
-                  :aria-expanded="openMenuGroupId === group.id"
-                  @click.stop.prevent="toggleMenuGroup(group)"
-                >
-                  <ChevronRight class="menu-caret-icon" aria-hidden="true" />
-                </button>
+      <LeftNavigation
+        v-if="isAuthenticated"
+        v-model:menu-filter="menuFilter"
+        :app-version="APP_VERSION"
+        :flat-menu-items="flatMenuItems"
+        :grouped-menu="groupedMenu"
+        :is-mobile-viewport="isMobileViewport"
+        :is-nav-drawer-open="isNavDrawerOpen"
+        :is-sidebar-collapsed="isSidebarCollapsed"
+        :menu-aria-label="menuAriaLabel"
+        :open-menu-group-id="openMenuGroupId"
+        :show-desktop-grouped-menu="showDesktopGroupedMenu"
+        @run-grouped-menu-item="runGroupedMenuItem"
+        @run-top-level-group="runTopLevelGroup"
+        @toggle-menu-group="toggleMenuGroup"
+        @toggle-sidebar="toggleSidebar"
+      />
 
-                <div
-                  v-if="group.items.length > 0"
-                  class="menu-popout menu-popout--columns"
-                  role="menu"
-                  :aria-label="`${group.label} submenu`"
-                >
-                  <div
-                    v-for="section in group.sections"
-                    :key="`${group.id}-${section.label}`"
-                    class="menu-popout-column"
-                  >
-                    <p class="menu-popout-header">{{ section.label }}</p>
-                    <button
-                      v-for="item in section.items"
-                      :key="`${group.id}-${section.label}-${item.path}`"
-                      class="menu-item menu-item--submenu"
-                      :class="{ active: item.active }"
-                      type="button"
-                      :aria-label="menuAriaLabel(item.label)"
-                      @click.stop.prevent="runGroupedMenuItem(item)"
-                    >
-                      <component :is="item.icon" class="menu-icon" />
-                      <span>{{ item.label }}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </template>
-
-            <template v-else>
-              <button
-                v-for="item in flatMenuItems"
-                :key="`${item.group}-${item.label}`"
-                class="menu-item"
-                :class="{ active: item.active }"
-                type="button"
-                :aria-label="menuAriaLabel(item.label)"
-                @click.stop.prevent="runGroupedMenuItem(item)"
-              >
-                <component :is="item.icon" class="menu-icon" />
-                <span>{{ item.label }}</span>
-              </button>
-            </template>
-          </div>
-        </nav>
-
-        <div class="menu-footer">
-          <div class="menu-footer-actions">
-            <span class="app-version">{{ APP_VERSION }}</span>
-            <button
-              class="menu-collapse-toggle"
-              type="button"
-              :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-              :title="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-              @click="toggleSidebar"
-            >
-              <PanelLeftOpen v-if="isSidebarCollapsed" class="menu-collapse-icon" />
-              <PanelLeftClose v-else class="menu-collapse-icon" />
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <aside
+      <ControlsDrawer
         v-if="isAuthenticated && isMobileViewport"
-        class="controls-drawer"
-        :class="{ 'controls-drawer--open': isControlsDrawerOpen }"
-        aria-label="Context and user controls"
-      >
-        <div class="menu-popout-header-group">
-          <p class="menu-popout-header">Context</p>
-          <p class="menu-popout-caption">{{ contextSummary }}</p>
-        </div>
-
-        <div
-          v-for="group in contextMenuGroups"
-          :key="group.id"
-          class="context-menu-group"
-          :class="[`context-menu-group--${group.tone}`, { 'context-menu-group--selected': group.isSelected }]"
-        >
-          <div class="context-menu-group-header">
-            <span class="context-menu-dot" aria-hidden="true"></span>
-            <div>
-              <strong>{{ group.label }}</strong>
-              <span>{{ group.currentLabel }}</span>
-            </div>
-          </div>
-          <div v-for="section in group.sections" :key="section.id" class="context-menu-section">
-            <div class="context-menu-section-header">
-              <span>{{ section.label }}</span>
-              <small>{{ section.selectedValue ? section.selectedLabel : 'Not selected' }}</small>
-            </div>
-            <div class="context-menu-options">
-              <button
-                v-for="option in section.options"
-                :key="option.value"
-                class="context-menu-option"
-                :class="{ active: option.value === section.selectedValue }"
-                type="button"
-                @click="section.onSelect(option.value)"
-              >
-                {{ option.label }}
-              </button>
-              <span v-if="section.options.length === 0" class="context-menu-empty">No records</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="controls-drawer-section">
-          <p class="menu-popout-header">User</p>
-          <p class="menu-popout-caption">Signed in as {{ currentUser.email }}</p>
-          <button class="menu-item menu-item--submenu" type="button" @click="openDocs">
-            <BookOpen class="menu-icon" />
-            <span>Docs</span>
-          </button>
-          <button class="menu-item menu-item--submenu menu-item--danger" type="button" @click="signOut">
-            <LogOut class="menu-icon" />
-            <span>Sign out</span>
-          </button>
-        </div>
-      </aside>
+        :context-menu-groups="contextMenuGroups"
+        :context-summary="contextSummary"
+        :current-user="currentUser"
+        :is-open="isControlsDrawerOpen"
+        @open-docs="openDocs"
+        @sign-out="signOut"
+      />
 
       <div
         v-if="isAddSheetOpen && canOpenAddSheet && !isAddSheetPinned"
@@ -4014,648 +3850,66 @@ onUnmounted(() => {
         </section>
 
         <template v-else>
-          <section v-if="isDashboard" class="workspace">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Nexus</p>
-                <h1>Dashboard</h1>
-              </div>
-            </header>
+          <DashboardView
+            v-if="isDashboard"
+            :current-user="currentUser"
+            :stats="dashboardStats"
+            @navigate="pushPath"
+          />
 
-            <section class="dashboard-view" aria-label="Dashboard">
-              <Card>
-                <CardHeader>
-                  <p class="eyebrow">Signed in</p>
-                  <CardTitle>{{ currentUser.username }}</CardTitle>
-                  <CardDescription>{{ currentUser.email }}</CardDescription>
-                </CardHeader>
-                <CardFooter class="dashboard-actions gap-2">
-                  <Button variant="outline" @click="pushPath('/assets')">Assets</Button>
-                  <Button variant="outline" @click="pushPath('/asset-models')">Models</Button>
-                  <Button variant="outline" @click="pushPath('/tenants')">Tenants</Button>
-                  <Button variant="outline" @click="pushPath('/asset-assignments')">
-                    Assignments
-                  </Button>
-                  <Button variant="outline" @click="pushPath('/asset-circulations')">
-                    Circulations
-                  </Button>
-                  <Button variant="outline" @click="pushPath('/projects')">Projects</Button>
-                  <Button variant="outline" @click="pushPath('/issues')">Issues</Button>
-                  <Button variant="outline" @click="pushPath('/asset-repairs')">Repairs</Button>
-                  <Button variant="outline" @click="pushPath('/locations')">Locations</Button>
-                  <Button variant="outline" @click="pushPath('/persons')">Census</Button>
-                  <Button variant="outline" @click="pushPath('/schools')">Education</Button>
-                  <Button variant="outline" @click="pushPath('/users')">Users</Button>
-                  <Button variant="outline" @click="pushPath('/groups')">Groups</Button>
-                </CardFooter>
-              </Card>
+          <PackageNavigationPage
+            v-else-if="activePackageNavigationPage"
+            :page="activePackageNavigationPage"
+            :sections="activePackageNavigationSections"
+            @navigate="pushPath"
+          />
 
-              <div class="dashboard-grid">
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Assets module</p>
-                    <CardTitle>{{ assets.length }}</CardTitle>
-                    <CardDescription>Tracked assets with names and serial numbers.</CardDescription>
-                  </CardHeader>
-                </Card>
+          <MePortalView
+            v-else-if="isMePortalPage"
+            :collections="mePortalCollections"
+            :context-cards="mePortalContextCards"
+            :current-user="currentUser"
+            :current-user-groups="currentUserGroups"
+            :current-user-preferences="currentUserPreferences"
+            :current-user-sessions="currentUserSessions"
+            :endpoint-cards="mePortalEndpointCards"
+            :format-date="formatDate"
+            :format-field-name="formatFieldName"
+            :is-loading="isLoading"
+            :record-meta="portalRecordMeta"
+            :record-title="portalRecordTitle"
+            @delete-session="deleteCurrentUserSession"
+            @navigate="pushPath"
+          />
 
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Assets module</p>
-                    <CardTitle>{{ assetModels.length }}</CardTitle>
-                    <CardDescription>Asset models available for tracked assets.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">System module</p>
-                    <CardTitle>{{ users.length }}</CardTitle>
-                    <CardDescription>
-                      Registered accounts available from the user management page.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">System module</p>
-                    <CardTitle>{{ userGroups.length }}</CardTitle>
-                    <CardDescription>
-                      Reusable groups available from the groups page.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Platform</p>
-                    <CardTitle>{{ tenants.length }}</CardTitle>
-                    <CardDescription>Tenant boundaries available to this user session.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Assets module</p>
-                    <CardTitle>{{ assetAssignments.length }}</CardTitle>
-                    <CardDescription>Asset ownership assignments with date ranges.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Assets module</p>
-                    <CardTitle>{{ assetCirculations.length }}</CardTitle>
-                    <CardDescription>Circulation records tracked across assets.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Projects module</p>
-                    <CardTitle>{{ projects.length }}</CardTitle>
-                    <CardDescription>Projects organizing issue work.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Service module</p>
-                    <CardTitle>{{ issues.length }}</CardTitle>
-                    <CardDescription>Issues tracked across service workflows.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Service module</p>
-                    <CardTitle>{{ assetRepairs.length }}</CardTitle>
-                    <CardDescription>Repair requests tied to tracked assets.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Locations module</p>
-                    <CardTitle>{{ locations.length }}</CardTitle>
-                    <CardDescription>Locations organized by parent and type.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Locations module</p>
-                    <CardTitle>{{ locationTypes.length }}</CardTitle>
-                    <CardDescription>Reusable location type records.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Census module</p>
-                    <CardTitle>{{ persons.length }}</CardTitle>
-                    <CardDescription>People records with current identity pointers.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Census module</p>
-                    <CardTitle>{{ identities.length }}</CardTitle>
-                    <CardDescription>Name records connected to people.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Education module</p>
-                    <CardTitle>{{ schools.length }}</CardTitle>
-                    <CardDescription>Schools available for education-specific census records.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Education module</p>
-                    <CardTitle>{{ schoolYears.length }}</CardTitle>
-                    <CardDescription>School years with start and end dates.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Education module</p>
-                    <CardTitle>{{ schoolCalendars.length }}</CardTitle>
-                    <CardDescription>School calendars connected to schools and years.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Education module</p>
-                    <CardTitle>{{ schoolEnrollments.length }}</CardTitle>
-                    <CardDescription>Person enrollments in school calendars.</CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Platform</p>
-                    <CardTitle>Connected</CardTitle>
-                    <CardDescription>
-                      Authentication and records are served by the backend API.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Platform</p>
-                    <CardTitle>Ready</CardTitle>
-                    <CardDescription>Project documentation is available from the docs route.</CardDescription>
-                  </CardHeader>
-                </Card>
-              </div>
-            </section>
-          </section>
-
-          <section v-else-if="activePackageNavigationPage" class="workspace workspace--wide">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Navigation</p>
-                <h1>{{ activePackageNavigationPage.label }}</h1>
-                <p class="topbar-subtitle">Package tools and related user views.</p>
-              </div>
-            </header>
-
-            <section class="package-nav-grid" :aria-label="`${activePackageNavigationPage.label} navigation`">
-              <div
-                v-for="section in activePackageNavigationSections"
-                :key="`${activePackageNavigationPage.id}-${section.label}`"
-                class="package-nav-section"
-              >
-                <p class="package-nav-section-title">{{ section.label }}</p>
-                <div class="package-nav-section-items">
-                  <button
-                    v-for="item in section.items"
-                    :key="`${activePackageNavigationPage.id}-${item.path}`"
-                    class="package-nav-card"
-                    :class="{ active: item.active }"
-                    type="button"
-                    @click="pushPath(item.path)"
-                  >
-                    <component :is="item.icon || activePackageNavigationPage.icon" class="package-nav-card-icon" />
-                    <span>{{ item.label }}</span>
-                  </button>
-                </div>
-              </div>
-            </section>
-          </section>
-
-          <section v-else-if="isMePortalPage" class="workspace workspace--wide">
-            <header class="topbar">
-              <div>
-                <p class="eyebrow">Account</p>
-                <h1>User portal</h1>
-                <p class="topbar-subtitle">{{ currentUser.username }} · {{ currentUser.email }}</p>
-              </div>
-              <div class="topbar-actions">
-                <Button variant="outline" @click="pushPath('/me/sessions')">Sessions</Button>
-                <Button variant="outline" @click="pushPath('/users')">Users</Button>
-              </div>
-            </header>
-
-            <section class="me-portal" aria-label="User portal">
-              <Card>
-                <CardHeader>
-                  <p class="eyebrow">Signed in</p>
-                  <CardTitle>{{ currentUser.username }}</CardTitle>
-                  <CardDescription>
-                    {{ currentUser.email }}
-                    <template v-if="currentUser.person_id"> · {{ currentUser.person_id }}</template>
-                  </CardDescription>
-                </CardHeader>
-                <CardContent class="me-portal-profile-grid">
-                  <div>
-                    <span>User ID</span>
-                    <strong>{{ currentUser.id }}</strong>
-                  </div>
-                  <div>
-                    <span>Created</span>
-                    <strong>{{ formatDate(currentUser.created_at) }}</strong>
-                  </div>
-                  <div>
-                    <span>Sessions</span>
-                    <strong>{{ currentUserSessions.length }}</strong>
-                  </div>
-                  <div>
-                    <span>Groups</span>
-                    <strong>{{ currentUserGroups.length }}</strong>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div class="me-context-grid">
-                <Card
-                  v-for="context in mePortalContextCards"
-                  :key="context.id"
-                  class="me-context-card"
-                >
-                  <CardHeader>
-                    <p class="eyebrow">{{ context.label }}</p>
-                    <CardTitle class="me-context-title">{{ context.displayLabel }}</CardTitle>
-                    <CardDescription>{{ context.value }}</CardDescription>
-                  </CardHeader>
-                  <CardFooter>
-                    <Button variant="outline" @click="pushPath(context.path)">Open</Button>
-                  </CardFooter>
-                </Card>
-              </div>
-
-              <Card>
-                <CardHeader>
-                  <p class="eyebrow">Endpoints</p>
-                  <CardTitle>/me</CardTitle>
-                  <CardDescription>Authenticated user endpoints and current record counts.</CardDescription>
-                </CardHeader>
-                <CardContent class="me-endpoint-grid">
-                  <div
-                    v-for="endpoint in mePortalEndpointCards"
-                    :key="endpoint.path"
-                    class="me-endpoint-row"
-                  >
-                    <span>{{ endpoint.method }}</span>
-                    <strong>{{ endpoint.path }}</strong>
-                    <small>{{ endpoint.label }}</small>
-                    <em>{{ endpoint.count }}</em>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div class="me-portal-grid">
-                <Card
-                  v-for="collection in mePortalCollections"
-                  :key="collection.id"
-                  class="me-related-card"
-                >
-                  <CardHeader>
-                    <p class="eyebrow">{{ collection.label }}</p>
-                    <CardTitle>{{ collection.records.length }}</CardTitle>
-                  </CardHeader>
-                  <CardContent class="me-related-list">
-                    <button
-                      v-for="record in collection.records.slice(0, 6)"
-                      :key="record.id"
-                      class="me-related-row"
-                      type="button"
-                      @click="pushPath(`${collection.path}/${record.id}`)"
-                    >
-                      <span>{{ portalRecordTitle(record) }}</span>
-                      <small>{{ portalRecordMeta(record) }}</small>
-                    </button>
-                    <span v-if="collection.records.length === 0" class="me-empty-row">
-                      {{ collection.empty }}
-                    </span>
-                  </CardContent>
-                  <CardFooter>
-                    <Button variant="outline" @click="pushPath(collection.path)">Open all</Button>
-                  </CardFooter>
-                </Card>
-              </div>
-
-              <div class="me-portal-grid me-portal-grid--two">
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Preferences</p>
-                    <CardTitle>{{ currentUserPreferences ? 'Loaded' : 'Empty' }}</CardTitle>
-                  </CardHeader>
-                  <CardContent class="me-field-list">
-                    <div
-                      v-for="[key, value] in Object.entries(currentUserPreferences || {})"
-                      :key="key"
-                      class="me-field-row"
-                    >
-                      <span>{{ formatFieldName(key) }}</span>
-                      <strong>{{ value || 'Not set' }}</strong>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <p class="eyebrow">Sessions</p>
-                    <CardTitle>{{ currentUserSessions.length }}</CardTitle>
-                  </CardHeader>
-                  <CardContent class="me-related-list">
-                    <div
-                      v-for="session in currentUserSessions.slice(0, 5)"
-                      :key="session.id"
-                      class="me-session-row"
-                    >
-                      <div>
-                        <span>{{ session.id }}</span>
-                        <small>{{ session.expires_at ? `Expires ${formatDate(session.expires_at)}` : 'Active session' }}</small>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        :disabled="isLoading"
-                        @click="deleteCurrentUserSession(session.id)"
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                    <span v-if="currentUserSessions.length === 0" class="me-empty-row">
-                      No sessions.
-                    </span>
-                  </CardContent>
-                  <CardFooter>
-                    <Button variant="outline" @click="pushPath('/me/sessions')">Open sessions</Button>
-                  </CardFooter>
-                </Card>
-              </div>
-            </section>
-          </section>
-
-          <section v-else-if="isAssetModelsPage" class="workspace workspace--wide">
-            <section class="management-view" aria-label="Asset models">
-              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
-                <CardHeader class="add-sheet-header">
-                  <CardTitle>Add asset model</CardTitle>
-                  <CardDescription>Create a reusable model for assets.</CardDescription>
-                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
-                    ×
-                  </button>
-                </CardHeader>
-                <CardContent>
-                  <form class="management-form management-form--compact" @submit.prevent="submitAddSheet(createAssetModel)">
-                    <Label>
-                      Asset type
-                      <select
-                        v-model="assetModelForm.assetTypeId"
-                        class="select-control"
-                        required
-                        :disabled="assetTypes.length === 0"
-                      >
-                        <option value="" disabled>Select an asset type</option>
-                        <option v-for="assetType in assetTypes" :key="assetType.id" :value="assetType.id">
-                          {{ assetType.name }}
-                        </option>
-                      </select>
-                    </Label>
-
-                    <Label>
-                      Manufacturer
-                      <select
-                        v-model="assetModelForm.manufacturerId"
-                        class="select-control"
-                        required
-                        :disabled="assetManufacturers.length === 0"
-                      >
-                        <option value="" disabled>Select a manufacturer</option>
-                        <option
-                          v-for="manufacturer in assetManufacturers"
-                          :key="manufacturer.id"
-                          :value="manufacturer.id"
-                        >
-                          {{ manufacturer.name }}
-                        </option>
-                      </select>
-                    </Label>
-
-                    <Label>
-                      Name
-                      <Input
-                        v-model="assetModelForm.name"
-                        autocomplete="off"
-                        maxlength="120"
-                        required
-                      />
-                    </Label>
-
-                    <Label>
-                      Tracking
-                      <select v-model="assetModelForm.trackingType" class="select-control" required>
-                        <option value="serialized">Serialized</option>
-                        <option value="countable">Countable</option>
-                      </select>
-                    </Label>
-
-                    <Label class="flex flex-col gap-2">
-                      End of support
-                      <DatePicker v-model="assetModelForm.endOfSupport" placeholder="Pick a date" />
-                    </Label>
-
-                    <Button :disabled="isLoading || assetTypes.length === 0 || assetManufacturers.length === 0" type="submit">
-                      Add model
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-
-              <div
-                class="master-detail-layout master-detail-layout--unframed"
-                :class="{
-                  'master-detail-layout--open': focusedAssetModel,
-                  'master-detail-layout--resizing': isDraggingAssetModelSplit,
-                }"
-                :style="assetModelDetailSplitStyle"
-              >
-                <section class="master-panel master-panel--unframed" aria-label="Asset model records">
-                  <header class="topbar master-pane-header">
-                    <div>
-                      <h1>Asset Models</h1>
-                      <p class="topbar-subtitle">{{ assetModels.length }} tracked record{{ assetModels.length === 1 ? '' : 's' }}</p>
-                    </div>
-                    <div class="topbar-actions">
-                      <Button type="button" @click="openAddSheet">
-                        <Plus class="topbar-action-icon" />
-                        Add
-                      </Button>
-                    </div>
-                  </header>
-
-                  <div v-if="assetModels.length === 0" class="record-empty-state">No asset models yet.</div>
-                  <div v-else class="object-cards-grid">
-                    <Card
-                      v-for="assetModel in assetModels"
-                      :key="assetModel.id"
-                      class="object-record-card object-record-card--clickable"
-                      :class="{ 'object-record-card--selected': focusedAssetModel?.id === assetModel.id }"
-                      @click="openAssetModelDetail(assetModel)"
-                    >
-                      <CardHeader class="object-record-card__header">
-                        <div class="object-record-card__title-row">
-                          <h3 class="object-record-card__title">{{ assetModel.name }}</h3>
-                          <button
-                            v-if="canManageAssetModel(assetModel)"
-                            class="object-edit-button"
-                            type="button"
-                            aria-label="Edit asset model"
-                            title="Edit"
-                            @click.stop="startEditingAssetModel(assetModel)"
-                          >
-                            <Pencil class="object-edit-button__icon" />
-                          </button>
-                        </div>
-                        <p class="object-record-card__meta">{{ assetManufacturerName(assetModel.manufacturer_id) }}</p>
-                      </CardHeader>
-                      <CardContent class="object-record-card__body">
-                        <dl class="object-record-card__details">
-                          <div class="object-record-card__detail">
-                            <dt>Type</dt>
-                            <dd>{{ assetTypeName(assetModel.asset_type_id) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Tracking</dt>
-                            <dd>{{ formatFieldName(assetModel.tracking_type) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>{{ assetModelEndOfSupportLabel(assetModel) }}</dt>
-                            <dd>{{ assetModelEndOfSupportValue(assetModel) }}</dd>
-                          </div>
-                          <div class="object-record-card__detail">
-                            <dt>Tenant ID</dt>
-                            <dd>{{ assetModel.tenant_id }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </section>
-
-                <button
-                  v-if="focusedAssetModel"
-                  class="master-detail-resizer"
-                  type="button"
-                  aria-label="Resize asset model detail split"
-                  title="Resize"
-                  @pointerdown="startAssetModelSplitDrag"
-                ></button>
-
-                <aside
-                  v-if="focusedAssetModel"
-                  class="detail-pane detail-pane--unframed"
-                  aria-label="Asset model detail"
-                >
-                  <div class="detail-pane-header">
-                      <div>
-                        <p class="eyebrow">Asset model</p>
-                        <h2 class="detail-pane-title">{{ focusedAssetModel.name }}</h2>
-                        <p class="detail-pane-meta">{{ formatFieldName(focusedAssetModel.tracking_type) }}</p>
-                      </div>
-                      <div class="detail-pane-actions">
-                        <button
-                          v-if="canManageAssetModel(focusedAssetModel)"
-                          class="detail-pane-action"
-                          type="button"
-                          aria-label="Edit asset model"
-                          title="Edit"
-                          @click="startEditingAssetModel(focusedAssetModel)"
-                        >
-                          <Pencil class="detail-pane-action-icon" />
-                        </button>
-                        <button class="detail-pane-close" type="button" aria-label="Close detail" title="Close detail" @click="closeAssetModelDetail">
-                          <PanelRightClose class="detail-pane-close-icon" />
-                        </button>
-                      </div>
-                  </div>
-
-                  <div class="detail-pane-body">
-                      <dl class="detail-field-list" aria-label="Asset model fields">
-                        <div>
-                          <dt>Type</dt>
-                          <dd>{{ assetTypeName(focusedAssetModel.asset_type_id) }}</dd>
-                        </div>
-                        <div>
-                          <dt>Manufacturer</dt>
-                          <dd>{{ assetManufacturerName(focusedAssetModel.manufacturer_id) }}</dd>
-                        </div>
-                        <div>
-                          <dt>{{ assetModelEndOfSupportLabel(focusedAssetModel) }}</dt>
-                          <dd>{{ assetModelEndOfSupportValue(focusedAssetModel) }}</dd>
-                        </div>
-                        <div>
-                          <dt>ID</dt>
-                          <dd>{{ focusedAssetModel.id }}</dd>
-                        </div>
-                      </dl>
-
-                      <section>
-                        <h3 class="detail-pane-section-title">Assets</h3>
-                        <p class="detail-pane-section-count">{{ focusedAssetModelAssets.length }} asset{{ focusedAssetModelAssets.length === 1 ? '' : 's' }}</p>
-                        <div v-if="focusedAssetModelAssets.length === 0" class="record-empty-state">
-                          No assets reference this model.
-                        </div>
-                        <Table v-else>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Name</TableHead>
-                              <TableHead>Serial</TableHead>
-                              <TableHead>Qty</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            <TableRow
-                              v-for="asset in focusedAssetModelAssets"
-                              :key="asset.id"
-                              class="detail-pane-row"
-                              @click="openAssetModelRelatedAssetDetail(asset)"
-                            >
-                              <TableCell>{{ asset.name }}</TableCell>
-                              <TableCell>{{ asset.serial_number || '-' }}</TableCell>
-                              <TableCell>{{ asset.quantity }}</TableCell>
-                            </TableRow>
-                          </TableBody>
-                        </Table>
-                      </section>
-                  </div>
-                </aside>
-              </div>
-            </section>
-          </section>
-
+          <AssetModelsWorkspace
+            v-else-if="isAssetModelsPage"
+            :asset-manufacturers="assetManufacturers"
+            :asset-model-detail-split-style="assetModelDetailSplitStyle"
+            :asset-model-end-of-support-label="assetModelEndOfSupportLabel"
+            :asset-model-end-of-support-value="assetModelEndOfSupportValue"
+            :asset-model-form="assetModelForm"
+            :asset-models="assetModels"
+            :asset-manufacturer-name="assetManufacturerName"
+            :asset-types="assetTypes"
+            :asset-type-name="assetTypeName"
+            :can-manage-asset-model="canManageAssetModel"
+            :close-add-sheet="closeAddSheet"
+            :close-asset-model-detail="closeAssetModelDetail"
+            :create-asset-model="createAssetModel"
+            :focused-asset-model="focusedAssetModel"
+            :focused-asset-model-assets="focusedAssetModelAssets"
+            :format-field-name="formatFieldName"
+            :is-add-sheet-open="isAddSheetOpen"
+            :is-dragging-asset-model-split="isDraggingAssetModelSplit"
+            :is-loading="isLoading"
+            :open-add-sheet="openAddSheet"
+            :open-asset-model-detail="openAssetModelDetail"
+            :open-asset-model-related-asset-detail="openAssetModelRelatedAssetDetail"
+            :start-asset-model-split-drag="startAssetModelSplitDrag"
+            :start-editing-asset-model="startEditingAssetModel"
+            :submit-add-sheet="submitAddSheet"
+          />
           <ObjectCollectionView
             v-else-if="isAssetTypesPage"
             v-bind="assetTypesView"
@@ -4800,219 +4054,32 @@ onUnmounted(() => {
             </template>
           </ObjectCollectionView>
 
-          <section v-else-if="isAssetsPage" class="workspace workspace--wide">
-            <section class="management-view" aria-label="Assets">
-              <Card class="add-sheet-panel" :class="{ 'add-sheet-panel--open': isAddSheetOpen }">
-                <CardHeader class="add-sheet-header">
-                  <CardTitle>Add asset</CardTitle>
-                  <CardDescription>Create a basic asset record assigned to a model.</CardDescription>
-                  <button class="add-sheet-close" type="button" aria-label="Close add panel" @click="closeAddSheet">
-                    ×
-                  </button>
-                </CardHeader>
-                <CardContent>
-                  <form class="management-form" @submit.prevent="submitAddSheet(createAsset)">
-                    <Label>
-                      Model
-                      <select
-                        v-model="assetForm.modelId"
-                        class="select-control"
-                        required
-                        :disabled="assetModels.length === 0"
-                      >
-                        <option value="" disabled>Select a model</option>
-                        <option v-for="assetModel in assetModels" :key="assetModel.id" :value="assetModel.id">
-                          {{ assetModel.name }} ({{ assetModel.tracking_type }})
-                        </option>
-                      </select>
-                    </Label>
-
-                    <Label>
-                      Name
-                      <Input v-model="assetForm.name" autocomplete="off" maxlength="120" required />
-                    </Label>
-
-                    <Label v-if="!selectedAssetModelIsCountable">
-                      Serial number
-                      <Input
-                        v-model="assetForm.serialNumber"
-                        autocomplete="off"
-                        maxlength="120"
-                        required
-                      />
-                    </Label>
-
-                    <Label v-else>
-                      Quantity
-                      <Input
-                        v-model="assetForm.quantity"
-                        min="1"
-                        required
-                        type="number"
-                      />
-                    </Label>
-
-                    <Button :disabled="isLoading || assetModels.length === 0" type="submit">Add asset</Button>
-                  </form>
-                </CardContent>
-              </Card>
-
-              <div
-                class="master-detail-layout master-detail-layout--unframed"
-                :class="{
-                  'master-detail-layout--open': focusedAsset,
-                  'master-detail-layout--resizing': isDraggingAssetSplit,
-                }"
-                :style="assetDetailSplitStyle"
-              >
-                <section class="master-panel master-panel--unframed" aria-label="Asset records">
-                  <header class="topbar master-pane-header">
-                    <div>
-                      <h1>Assets</h1>
-                      <p class="topbar-subtitle">{{ assets.length }} tracked record{{ assets.length === 1 ? '' : 's' }}</p>
-                    </div>
-                    <div class="topbar-actions">
-                      <Button type="button" @click="openAddSheet">
-                        <Plus class="topbar-action-icon" />
-                        Add
-                      </Button>
-                    </div>
-                  </header>
-
-                  <div v-if="assets.length === 0" class="record-empty-state">
-                    No assets yet.
-                  </div>
-
-                  <div v-else class="asset-cards-grid" role="list" aria-label="Asset records">
-                    <Card
-                      v-for="asset in assets"
-                      :key="asset.id"
-                      class="asset-record-card asset-record-card--clickable"
-                      :class="{ 'asset-record-card--selected': focusedAsset?.id === asset.id }"
-                      role="listitem"
-                      @click="openAssetDetail(asset)"
-                    >
-                      <CardHeader class="asset-record-card__header">
-                        <div class="object-record-card__title-row">
-                          <CardTitle class="asset-record-card__title">{{ asset.name }}</CardTitle>
-                          <button
-                            v-if="canManageAsset(asset)"
-                            class="object-edit-button"
-                            type="button"
-                            aria-label="Edit asset"
-                            title="Edit"
-                            @click.stop="startEditingAsset(asset)"
-                          >
-                            <Pencil class="object-edit-button__icon" />
-                          </button>
-                        </div>
-                        <CardDescription class="asset-record-card__meta">{{ assetModelName(asset.model_id) }}</CardDescription>
-                      </CardHeader>
-
-                      <CardContent class="asset-record-card__body">
-                        <dl class="asset-record-card__details">
-                          <div
-                            v-if="assetModelById(asset.model_id)?.tracking_type !== 'countable'"
-                            class="asset-record-card__detail"
-                          >
-                            <dt>Serial number</dt>
-                            <dd>{{ asset.serial_number || 'None' }}</dd>
-                          </div>
-                          <div
-                            v-else
-                            class="asset-record-card__detail"
-                          >
-                            <dt>Quantity</dt>
-                            <dd>{{ asset.quantity }}</dd>
-                          </div>
-                          <div class="asset-record-card__detail">
-                            <dt>{{ assetCardEndOfSupportLabel(asset.model_id) }}</dt>
-                            <dd>{{ assetCardEndOfSupportValue(asset.model_id) }}</dd>
-                          </div>
-                          <div class="asset-record-card__detail">
-                            <dt>Tenant ID</dt>
-                            <dd>{{ asset.tenant_id }}</dd>
-                          </div>
-                          <div class="asset-record-card__detail">
-                            <dt>Created</dt>
-                            <dd>{{ formatDate(asset.created_at) }}</dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </section>
-
-                <button
-                  v-if="focusedAsset"
-                  class="master-detail-resizer"
-                  type="button"
-                  aria-label="Resize asset detail split"
-                  title="Resize"
-                  @pointerdown="startAssetSplitDrag"
-                ></button>
-
-                <aside v-if="focusedAsset" class="detail-pane detail-pane--unframed" aria-label="Asset detail">
-                  <div class="detail-pane-header">
-                    <div>
-                      <p class="eyebrow">Asset</p>
-                      <h2 class="detail-pane-title">{{ focusedAsset.name }}</h2>
-                      <p class="detail-pane-meta">{{ assetModelName(focusedAsset.model_id) }}</p>
-                    </div>
-                    <div class="detail-pane-actions">
-                      <button
-                        v-if="canManageAsset(focusedAsset)"
-                        class="detail-pane-action"
-                        type="button"
-                        aria-label="Edit asset"
-                        title="Edit"
-                        @click="startEditingAsset(focusedAsset)"
-                      >
-                        <Pencil class="detail-pane-action-icon" />
-                      </button>
-                      <button class="detail-pane-close" type="button" aria-label="Close asset detail" title="Close asset detail" @click="closeAssetDetail">
-                        <PanelRightClose class="detail-pane-close-icon" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="detail-pane-body">
-                    <dl class="detail-field-list" aria-label="Asset fields">
-                      <div>
-                        <dt>Model</dt>
-                        <dd>{{ assetModelName(focusedAsset.model_id) }}</dd>
-                      </div>
-                      <div v-if="assetModelById(focusedAsset.model_id)?.tracking_type !== 'countable'">
-                        <dt>Serial number</dt>
-                        <dd>{{ focusedAsset.serial_number || '-' }}</dd>
-                      </div>
-                      <div v-else>
-                        <dt>Quantity</dt>
-                        <dd>{{ focusedAsset.quantity }}</dd>
-                      </div>
-                      <div>
-                        <dt>{{ assetCardEndOfSupportLabel(focusedAsset.model_id) }}</dt>
-                        <dd>{{ assetCardEndOfSupportValue(focusedAsset.model_id) }}</dd>
-                      </div>
-                      <div>
-                        <dt>Tenant ID</dt>
-                        <dd>{{ focusedAsset.tenant_id }}</dd>
-                      </div>
-                      <div>
-                        <dt>ID</dt>
-                        <dd>{{ focusedAsset.id }}</dd>
-                      </div>
-                      <div>
-                        <dt>Created</dt>
-                        <dd>{{ formatDate(focusedAsset.created_at) }}</dd>
-                      </div>
-                    </dl>
-                  </div>
-                </aside>
-              </div>
-            </section>
-          </section>
-
+          <AssetsWorkspace
+            v-else-if="isAssetsPage"
+            :asset-card-end-of-support-label="assetCardEndOfSupportLabel"
+            :asset-card-end-of-support-value="assetCardEndOfSupportValue"
+            :asset-detail-split-style="assetDetailSplitStyle"
+            :asset-form="assetForm"
+            :asset-model-by-id="assetModelById"
+            :asset-model-name="assetModelName"
+            :asset-models="assetModels"
+            :assets="assets"
+            :can-manage-asset="canManageAsset"
+            :close-add-sheet="closeAddSheet"
+            :close-asset-detail="closeAssetDetail"
+            :create-asset="createAsset"
+            :focused-asset="focusedAsset"
+            :format-date="formatDate"
+            :is-add-sheet-open="isAddSheetOpen"
+            :is-dragging-asset-split="isDraggingAssetSplit"
+            :is-loading="isLoading"
+            :open-add-sheet="openAddSheet"
+            :open-asset-detail="openAssetDetail"
+            :selected-asset-model-is-countable="selectedAssetModelIsCountable"
+            :start-asset-split-drag="startAssetSplitDrag"
+            :start-editing-asset="startEditingAsset"
+            :submit-add-sheet="submitAddSheet"
+          />
           <ObjectCollectionView
             v-else-if="isAssetAssignmentsPage"
             v-bind="assetAssignmentsView"

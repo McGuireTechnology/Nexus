@@ -1,12 +1,12 @@
-# Work Schema
+# Projects Schema
 
-Work is the project-planning layer that service issues organize under.
+Projects is the planning and operational work layer. Issues organize under projects when a workflow needs project scope.
 
 ## Tables
 
 ## projects
 
-Projects are the core organizing object for work.
+Projects are the core organizing object for issue work.
 
 - Primary key: `id`
 - Required fields: `tenant_id`, `name`
@@ -14,7 +14,7 @@ Projects are the core organizing object for work.
 - Foreign key: `tenant_id -> tenants.id`
 - Unique key: (`tenant_id`, `name`)
 
-## issues (work linkage)
+## issues (project linkage)
 
 Issues include an optional project reference.
 
@@ -36,4 +36,4 @@ Historical issue rows were backfilled so:
 
 ## Relationship Notes
 
-- Projects currently provide the main grouping dimension for service work.
+- Projects currently provide the main grouping dimension for issue work.

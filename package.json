@@ -10,10 +10,13 @@
     "docs:preview": "vitepress preview docs",
     "backend:dev": "uvicorn backend.app.main:app --reload",
     "backend:migrate": "alembic upgrade head",
+    "backend:test": "python -m unittest discover -s backend/tests",
+    "migrations:smoke": "python -m unittest backend.tests.test_migrations_smoke",
     "frontend:dev": "npm run dev -w frontend",
     "frontend:dev:local": "npm run dev -w frontend -- --host app.localhost --port 5173 --strictPort",
     "frontend:build": "npm run build -w frontend",
-    "frontend:preview": "npm run preview -w frontend"
+    "frontend:preview": "npm run preview -w frontend",
+    "validate:release": "scripts/validate-release.sh"
   },
   "devDependencies": {
     "mermaid": "^11.16.0",
